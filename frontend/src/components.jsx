@@ -85,6 +85,11 @@ export function ProductCard({ product, onAdd }) {
       <div className="product-card-body">
         <span className="product-category">{product.nombreCategoria || 'Construcción'}</span>
         <Link to={`/producto/${product.idProducto}`} className="product-title">{product.nombre}</Link>
+        {product.idVendedor && (
+          <Link className="product-seller-link" to={`/vendedores/${product.idVendedor}`}>
+            Vende {product.nombreVendedor} {product.apellidoVendedor}
+          </Link>
+        )}
         <div className="product-price">{formatPrice(product.precio)}</div>
         <div className="product-delivery"><i className="bi bi-truck me-1" />Envío a todo el país</div>
         <div className="product-card-actions">

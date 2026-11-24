@@ -1,6 +1,8 @@
 package e.commerce.digital.repository;
 
 import e.commerce.digital.models.Pedido;
+import e.commerce.digital.dto.vendedor.ClienteHabitualResponse;
+import e.commerce.digital.dto.vendedor.VendedorFrecuenteResponse;
 import e.commerce.digital.util.enumerated.EstadoPedido;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -10,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface PedidoRepository extends JpaRepository<Pedido, Long> {
@@ -45,4 +48,44 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
                          @Param("desde") LocalDateTime desde,
                          @Param("hasta") LocalDateTime hasta,
                          Pageable pageable);
+
+    @Query("""
+            SELECT new e.commerce.digital.dto.vendedor.ClienteHabitualResponse(
+                cliente.idUsuario, cliente.nombre, cliente.apellido, cliente.fotoUrl,
+                COUNT(DISTINCT pedido.idPedido)
+            )
+            FROM Pedido pedido
+            JOIN pedido.detalles detalle
+            JOIN detalle.producto producto
+            JOIN producto.vendedor vendedor
+            JOIN pedido.usuario cliente
+            WHERE vendedor.idUsuario = :idVendedor
+              AND pedido.estado <> :cancelado
+            GROUP BY cliente.idUsuario, cliente.nombre, cliente.apellido, cliente.fotoUrl
+            HAVING COUNT(DISTINCT pedido.idPedido) >= 2
+            ORDER BY COUNT(DISTINCT pedido.idPedido) DESC
+            """)
+    List<ClienteHabitualResponse> listarClientesHabituales(
+            @Param("idVendedor") Long idVendedor,
+            @Param("cancelado") EstadoPedido cancelado);
+
+    @Query("""
+            SELECT new e.commerce.digital.dto.vendedor.VendedorFrecuenteResponse(
+                vendedor.idUsuario, vendedor.nombre, vendedor.apellido, vendedor.fotoUrl,
+                COUNT(DISTINCT pedido.idPedido)
+            )
+            FROM Pedido pedido
+            JOIN pedido.detalles detalle
+            JOIN detalle.producto producto
+            JOIN producto.vendedor vendedor
+            WHERE pedido.usuario.idUsuario = :idCliente
+              AND pedido.estado <> :cancelado
+              AND vendedor.activo = true
+            GROUP BY vendedor.idUsuario, vendedor.nombre, vendedor.apellido, vendedor.fotoUrl
+            HAVING COUNT(DISTINCT pedido.idPedido) >= 2
+            ORDER BY COUNT(DISTINCT pedido.idPedido) DESC
+            """)
+    List<VendedorFrecuenteResponse> listarVendedoresFrecuentes(
+            @Param("idCliente") Long idCliente,
+            @Param("cancelado") EstadoPedido cancelado);
 }

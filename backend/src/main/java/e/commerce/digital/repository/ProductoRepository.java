@@ -50,6 +50,20 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
 
     List<Producto> findByVendedor_IdUsuarioOrderByIdProductoDesc(Long idUsuario);
 
+    @Query("""
+            SELECT p FROM Producto p
+            JOIN FETCH p.subcategoria s
+            JOIN FETCH s.categoria c
+            JOIN FETCH p.vendedor v
+            WHERE v.idUsuario = :idVendedor
+              AND v.activo = true
+              AND p.activo = true
+              AND s.activo = true
+              AND c.activo = true
+            ORDER BY p.idProducto DESC
+            """)
+    List<Producto> buscarPublicosDeVendedor(@Param("idVendedor") Long idVendedor);
+
     Optional<Producto> findByIdProductoAndVendedor_Email(Long idProducto, String email);
 
     /**

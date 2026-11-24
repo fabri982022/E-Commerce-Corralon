@@ -71,6 +71,7 @@ public class SecurityConfig {
                                 "/api/categorias/**",
                                 "/api/productos",
                                 "/api/productos/**",
+                                "/api/vendedores/**",
                                 "/error")
                         .permitAll()
                         .anyRequest()

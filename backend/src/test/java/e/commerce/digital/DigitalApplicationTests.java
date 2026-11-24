@@ -4,11 +4,16 @@ import e.commerce.digital.config.InteractionLoggingAspect;
 import e.commerce.digital.config.RequestTracingFilter;
 import e.commerce.digital.config.JwtService;
 import e.commerce.digital.controller.AuthController;
+import e.commerce.digital.repository.PedidoRepository;
+import e.commerce.digital.repository.ProductoRepository;
+import e.commerce.digital.repository.ResenaRepository;
+import e.commerce.digital.util.enumerated.EstadoPedido;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +41,15 @@ class DigitalApplicationTests {
 	private JwtService jwtService;
 
 	@Autowired
+	private PedidoRepository pedidoRepository;
+
+	@Autowired
+	private ProductoRepository productoRepository;
+
+	@Autowired
+	private ResenaRepository resenaRepository;
+
+	@Autowired
 	private MockMvc mockMvc;
 
 	@Test
@@ -51,6 +65,16 @@ class DigitalApplicationTests {
 		mockMvc.perform(post("/api/auth/logout"))
 				.andExpect(status().isNoContent())
 				.andExpect(header().exists(RequestTracingFilter.REQUEST_ID_HEADER));
+	}
+
+	@Test
+	void sellerProfileQueriesExecuteAgainstTheConfiguredDatabase() {
+		assertThat(resenaRepository.listarMejoresVendedores(PageRequest.of(0, 10))).isNotNull();
+		assertThat(resenaRepository.promedioPublicoPorVendedor(-1L)).isNull();
+		assertThat(resenaRepository.contarResenasPublicasPorVendedor(-1L)).isZero();
+		assertThat(pedidoRepository.listarClientesHabituales(-1L, EstadoPedido.CANCELADO)).isEmpty();
+		assertThat(pedidoRepository.listarVendedoresFrecuentes(-1L, EstadoPedido.CANCELADO)).isEmpty();
+		assertThat(productoRepository.buscarPublicosDeVendedor(-1L)).isEmpty();
 	}
 
 }

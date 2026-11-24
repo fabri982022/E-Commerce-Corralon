@@ -13,10 +13,14 @@ La aplicación cuenta con una experiencia de compra de punta a punta y una API c
 - La integración de imágenes utiliza Cloudinary.
 - La gestión de imágenes tiene controladores REST disponibles.
 - La tienda React permite buscar productos, explorar categorías, registrarse, iniciar sesión, gestionar el carrito y confirmar pedidos.
-- La autenticación utiliza JWT firmado con HS256, transportado en una cookie `HttpOnly`; las APIs validan los roles en el servidor.
+- La búsqueda está integrada junto al catálogo y al borrarla vuelve a consultarse el catálogo sin filtro de texto.
+- La autenticación utiliza JWT firmado con HS256, transportado en una cookie `HttpOnly`; las APIs validan los roles en el servidor y las contraseñas no se persisten en `localStorage`.
 - Clientes y vendedores tienen formularios de alta separados, pero utilizan el mismo login con email y contraseña.
 - Las solicitudes de cuenta vendedora requieren aprobación administrativa; las publicaciones quedan pendientes hasta que un administrador las apruebe.
-- El panel de administración permite crear categorías y subcategorías para que los vendedores puedan clasificar sus productos.
+- Los perfiles de clientes y vendedores permiten actualizar datos y foto; los perfiles públicos de vendedores muestran productos y reputación.
+- El ranking público ordena vendedores por promedio de calificaciones y usa la cantidad de opiniones como desempate.
+- Los perfiles privados muestran vendedores o clientes recurrentes a partir de dos pedidos no cancelados, sin exponer correos de clientes a vendedores.
+- El panel de administración permite crear categorías y subcategorías, filtrar productos por ambas y buscar usuarios por rol.
 - Los controladores y servicios registran inicio, resultado, duración y errores sin escribir argumentos, cuerpos, credenciales ni tokens en los logs.
 - Cada solicitud HTTP recibe un `X-Request-ID`, incluido en los logs para correlacionar el recorrido por filtros, controladores y servicios.
 - Las rutas de carrito y compra requieren un cliente autenticado y carrito no vacío; los recursos administrativos requieren el rol `ADMIN`.
@@ -149,6 +153,8 @@ La referencia de endpoints, parámetros y cuerpos JSON está en [API & Service C
 - Normalización y validación de emails.
 - Encriptación de contraseñas mediante BCrypt.
 - Consulta y actualización del perfil.
+- Consulta de vendedores recurrentes del cliente y clientes habituales del vendedor.
+- Perfil público del vendedor con productos y reputación.
 - Listado paginado y filtrado por rol.
 - Cambio de estado de usuarios.
 - Actualización y eliminación de la foto del usuario autenticado.
@@ -163,6 +169,9 @@ La referencia de endpoints, parámetros y cuerpos JSON está en [API & Service C
 - Consulta pública de productos activos.
 - Consulta administrativa incluyendo productos inactivos.
 - Búsqueda paginada por filtros.
+- Filtro de catálogo por intervalo de precios y acceso al perfil del vendedor que publicó cada producto.
+- Ranking público de vendedores según promedio y cantidad de calificaciones.
+- Filtros administrativos por categoría, subcategoría y tipo de usuario.
 - Actualización y eliminación de imágenes de productos.
 - Publicación de productos por vendedores con asignación de categoría y subcategoría.
 - Revisión administrativa antes de mostrar publicaciones nuevas en el catálogo.
@@ -226,7 +235,12 @@ La solicitud de vendedor se aprueba con `PATCH /api/admin/usuarios/{idUsuario}/e
 ```text
 PUT    /api/usuarios/me/foto
 DELETE /api/usuarios/me/foto
+GET    /api/usuarios/me/perfil
+GET    /api/vendedores/recomendados
+GET    /api/vendedores/{idVendedor}
 ```
+
+El resumen privado requiere autenticación. Los clientes habituales y vendedores recurrentes se calculan con pedidos no cancelados y un mínimo de dos pedidos; el perfil del vendedor solo expone nombre y foto de sus clientes habituales, nunca sus correos.
 
 El `PUT` recibe un formulario `multipart/form-data` con el campo `archivo`.
 

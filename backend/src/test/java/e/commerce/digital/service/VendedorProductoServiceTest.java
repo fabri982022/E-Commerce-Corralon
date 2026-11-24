@@ -60,6 +60,9 @@ class VendedorProductoServiceTest {
         assertThat(captor.getValue().getActivo()).isFalse();
         assertThat(response.activo()).isFalse();
         assertThat(response.publicadoPorVendedor()).isTrue();
+        assertThat(response.idVendedor()).isEqualTo(7L);
+        assertThat(response.nombreVendedor()).isEqualTo("María");
+        assertThat(response.apellidoVendedor()).isEqualTo("López");
         assertThat(response.idSubcategoria()).isEqualTo(3L);
     }
 
@@ -79,6 +82,8 @@ class VendedorProductoServiceTest {
     private UsuarioVendedor vendedor() {
         UsuarioVendedor vendedor = new UsuarioVendedor();
         vendedor.setIdUsuario(7L);
+        vendedor.setNombre("María");
+        vendedor.setApellido("López");
         vendedor.setEmail("seller@example.com");
         vendedor.setActivo(true);
         return vendedor;
