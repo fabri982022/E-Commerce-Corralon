@@ -5,6 +5,7 @@ import e.commerce.digital.dto.producto.ProductoFiltroRequest;
 import e.commerce.digital.dto.producto.ProductoRequest;
 import e.commerce.digital.dto.producto.ProductoResponse;
 import e.commerce.digital.exception.RecursoNoEncontradoException;
+import e.commerce.digital.exception.OperacionInvalidaException;
 import e.commerce.digital.mapper.ProductoMapper;
 import e.commerce.digital.models.Producto;
 import e.commerce.digital.models.Subcategoria;
@@ -182,11 +183,11 @@ class ProductoServiceTest {
     void buscarPublico_textoEnBlanco() {
         Pageable pageable = PageRequest.of(0, 12);
         Producto producto = DatosDePrueba.producto(5L, "Látex", "100.00", 3);
-        when(productoRepository.buscar(isNull(), eq(1L), isNull(), eq(true), eq(pageable)))
+        when(productoRepository.buscar(isNull(), eq(1L), isNull(), isNull(), isNull(), eq(true), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(producto), pageable, 1));
 
         PageResponse<ProductoResponse> r =
-                service.buscarPublico(new ProductoFiltroRequest("   ", 1L, null), pageable);
+                service.buscarPublico(new ProductoFiltroRequest("   ", 1L, null, null, null), pageable);
 
         assertThat(r.contenido()).hasSize(1);
         assertThat(r.totalElementos()).isEqualTo(1);
@@ -198,11 +199,11 @@ class ProductoServiceTest {
     @DisplayName("buscarPublico: el texto se recorta antes de consultar")
     void buscarPublico_textoSeRecorta() {
         Pageable pageable = PageRequest.of(0, 12);
-        when(productoRepository.buscar(eq("latex"), isNull(), eq(2L), eq(true), eq(pageable)))
+        when(productoRepository.buscar(eq("latex"), isNull(), eq(2L), isNull(), isNull(), eq(true), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
         PageResponse<ProductoResponse> r =
-                service.buscarPublico(new ProductoFiltroRequest(" latex ", null, 2L), pageable);
+                service.buscarPublico(new ProductoFiltroRequest(" latex ", null, 2L, null, null), pageable);
 
         assertThat(r.contenido()).isEmpty();
     }
@@ -211,7 +212,7 @@ class ProductoServiceTest {
     @DisplayName("buscarPublico: un filtro nulo equivale a no filtrar")
     void buscarPublico_filtroNulo() {
         Pageable pageable = PageRequest.of(1, 5);
-        when(productoRepository.buscar(isNull(), isNull(), isNull(), eq(true), eq(pageable)))
+        when(productoRepository.buscar(isNull(), isNull(), isNull(), isNull(), isNull(), eq(true), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
         assertThat(service.buscarPublico(null, pageable).contenido()).isEmpty();
@@ -221,11 +222,35 @@ class ProductoServiceTest {
     @DisplayName("buscarAdmin: incluye los productos inactivos")
     void buscarAdmin_incluyeInactivos() {
         Pageable pageable = PageRequest.of(0, 12);
-        when(productoRepository.buscar(isNull(), isNull(), isNull(), eq(false), eq(pageable)))
+        when(productoRepository.buscar(isNull(), isNull(), isNull(), isNull(), isNull(), eq(false), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
-        service.buscarAdmin(new ProductoFiltroRequest(null, null, null), pageable);
+        service.buscarAdmin(new ProductoFiltroRequest(null, null, null, null, null), pageable);
 
-        verify(productoRepository).buscar(isNull(), isNull(), isNull(), eq(false), eq(pageable));
+        verify(productoRepository).buscar(isNull(), isNull(), isNull(), isNull(), isNull(), eq(false), eq(pageable));
+    }
+
+    @Test
+    @DisplayName("buscarPublico: aplica el intervalo de precios")
+    void buscarPublico_intervaloDePrecios() {
+        Pageable pageable = PageRequest.of(0, 12);
+        when(productoRepository.buscar(isNull(), isNull(), isNull(), eq(new BigDecimal("100")),
+                eq(new BigDecimal("500")), eq(true), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(), pageable, 0));
+
+        service.buscarPublico(new ProductoFiltroRequest(null, null, null,
+                new BigDecimal("100"), new BigDecimal("500")), pageable);
+
+        verify(productoRepository).buscar(isNull(), isNull(), isNull(), eq(new BigDecimal("100")),
+                eq(new BigDecimal("500")), eq(true), eq(pageable));
+    }
+
+    @Test
+    @DisplayName("buscarPublico: rechaza un precio mínimo mayor al máximo")
+    void buscarPublico_intervaloInvalido() {
+        assertThatThrownBy(() -> service.buscarPublico(new ProductoFiltroRequest(null, null, null,
+                        new BigDecimal("500"), new BigDecimal("100")), PageRequest.of(0, 12)))
+                .isInstanceOf(OperacionInvalidaException.class)
+                .hasMessageContaining("mínimo");
     }
 }

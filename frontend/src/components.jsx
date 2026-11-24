@@ -1,9 +1,46 @@
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth, useCart } from './contexts';
 import { formatPrice } from './api';
 
+const FRONTEND_PUBLIC_URL = 'https://e-commerce-corralon-frontend.onrender.com';
+
 export function Loading({ label = 'Cargando...' }) {
   return <div className="loading-state"><span className="spinner-border spinner-border-sm text-primary" /> {label}</div>;
+}
+
+export function ConstructionLoader({ error, onRetry }) {
+  const phrases = [
+    'Preparando los materiales para tu proyecto…',
+    'Midiendo cada detalle…',
+    'Ajustando las herramientas…',
+    'Cargando el catálogo del corralón…',
+  ];
+  const [phraseIndex, setPhraseIndex] = useState(0);
+
+  useEffect(() => {
+    if (error) return undefined;
+    const timer = window.setInterval(() => {
+      setPhraseIndex((index) => (index + 1) % phrases.length);
+    }, 1900);
+    return () => window.clearInterval(timer);
+  }, [error, phrases.length]);
+
+  return (
+    <div className="construction-loader" role={error ? 'alert' : 'status'} aria-live="polite">
+      <div className="construction-loader-card">
+        <div className="construction-loader-tools" aria-hidden="true">
+          <span><i className="bi bi-paint-bucket" /></span>
+          <span><i className="bi bi-hammer" /></span>
+          <span><i className="bi bi-hand-thumbs-up" /></span>
+        </div>
+        <span className="construction-loader-spinner" aria-hidden="true" />
+        <strong>{error ? 'No pudimos cargar el catálogo' : 'Estamos preparando todo'}</strong>
+        <p>{error || phrases[phraseIndex]}</p>
+        {error && <button className="btn btn-primary" onClick={onRetry}>Reintentar</button>}
+      </div>
+    </div>
+  );
 }
 
 export function ErrorBanner({ message, onRetry }) {
@@ -50,11 +87,36 @@ export function ProductCard({ product, onAdd }) {
         <Link to={`/producto/${product.idProducto}`} className="product-title">{product.nombre}</Link>
         <div className="product-price">{formatPrice(product.precio)}</div>
         <div className="product-delivery"><i className="bi bi-truck me-1" />Envío a todo el país</div>
-        <button className="btn btn-add-cart" disabled={!product.stock} onClick={() => onAdd(product)}>
-          <i className={`bi ${product.stock ? 'bi-cart-plus' : 'bi-dash-circle'} me-1`} />{product.stock ? 'Agregar al carrito' : 'Sin stock'}
-        </button>
+        <div className="product-card-actions">
+          <button className="btn btn-add-cart" disabled={!product.stock} onClick={() => onAdd(product)}>
+            <i className={`bi ${product.stock ? 'bi-cart-plus' : 'bi-dash-circle'} me-1`} />{product.stock ? 'Agregar al carrito' : 'Sin stock'}
+          </button>
+          <WhatsAppContactButton product={product} source="el catálogo de productos" compact />
+        </div>
       </div>
     </article>
+  );
+}
+
+export function WhatsAppContactButton({ product, source, compact = false }) {
+  const phone = String(product.telefonoVendedor || '').replace(/\D/g, '');
+  if (!product.publicadoPorVendedor || !phone) return null;
+
+  const pageUrl = new URL(`/producto/${product.idProducto}`, FRONTEND_PUBLIC_URL).toString();
+  const message = `Hola, vi el producto "${product.nombre}" en ${source} de Corralón Central. Quisiera consultar disponibilidad y detalles. Lo vi aquí: ${pageUrl}`;
+  const label = compact ? 'Consultar' : 'Consultar al vendedor';
+
+  return (
+    <a
+      className={`seller-whatsapp-button${compact ? ' seller-whatsapp-compact' : ''}`}
+      href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${label} por WhatsApp sobre ${product.nombre}`}
+    >
+      <i className="bi bi-whatsapp" aria-hidden="true" />
+      <span>{label}</span>
+    </a>
   );
 }
 

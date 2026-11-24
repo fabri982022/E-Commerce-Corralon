@@ -38,7 +38,7 @@ public class CatalogoController {
         return subcategoriaService.listarPorCategoria(idCategoria, true);
     }
 
-    /** Parámetros opcionales: texto, idCategoria, idSubcategoria, page, size y sort. */
+    /** Parámetros opcionales: texto, categoría, subcategoría, rango de precio, page, size y sort. */
     @GetMapping("/productos")
     public PageResponse<ProductoResponse> productos(
             ProductoFiltroRequest filtro,

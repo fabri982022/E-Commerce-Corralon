@@ -107,7 +107,7 @@ class UsuarioServiceTest {
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UsuarioResponse response = service.solicitarAltaVendedor(new RegistroVendedorRequest(
-                "Vera", "Vendedora", " VENDEDOR@mail.com ", "Secreta123", null, null));
+                "Vera", "Vendedora", " VENDEDOR@mail.com ", "Secreta123", "+54 9 11 1234-5678", null));
 
         ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
         verify(usuarioRepository).save(captor.capture());
@@ -117,6 +117,18 @@ class UsuarioServiceTest {
         assertThat(response.rol()).isEqualTo(Rol.VENDEDOR);
         assertThat(response.activo()).isFalse();
         assertThat(response.email()).isEqualTo("vendedor@mail.com");
+    }
+
+    @Test
+    @DisplayName("solicitarAltaVendedor: exige un celular válido para WhatsApp")
+    void solicitarAltaVendedor_sinCelular() {
+        assertThatThrownBy(() -> service.solicitarAltaVendedor(new RegistroVendedorRequest(
+                "Vera", "Vendedora", "vendedor@mail.com", "Secreta123", "123", null)))
+                .isInstanceOf(OperacionInvalidaException.class)
+                .hasMessageContaining("teléfono del vendedor");
+
+        verifyNoInteractions(passwordEncoder);
+        verify(usuarioRepository, never()).save(any());
     }
 
     // ----- Alta por administrador -----

@@ -2,7 +2,7 @@
 
 Plataforma de comercio electrónico para una ferretería o corralón. Incluye una tienda responsiva en React y una API Spring Boot para catálogo, usuarios, carrito, pedidos, pagos, comprobantes e imágenes.
 
-La aplicación está organizada como un backend Java con Spring Boot y una persistencia relacional en MySQL. La lógica de negocio se concentra en servicios independientes, con repositorios JPA, DTOs de entrada/salida, mappers y excepciones de dominio.
+La aplicación está organizada como un backend Java con Spring Boot y una persistencia relacional en MariaDB. La lógica de negocio se concentra en servicios independientes, con repositorios JPA, DTOs de entrada/salida, mappers y excepciones de dominio.
 
 ## Estado actual
 
@@ -20,9 +20,9 @@ La aplicación cuenta con una experiencia de compra de punta a punta y una API c
 - Los controladores y servicios registran inicio, resultado, duración y errores sin escribir argumentos, cuerpos, credenciales ni tokens en los logs.
 - Cada solicitud HTTP recibe un `X-Request-ID`, incluido en los logs para correlacionar el recorrido por filtros, controladores y servicios.
 - Las rutas de carrito y compra requieren un cliente autenticado y carrito no vacío; los recursos administrativos requieren el rol `ADMIN`.
-- Docker Compose crea de manera idempotente dos administradores y dos clientes iniciales en MySQL con contraseñas BCrypt.
+- Docker Compose crea de manera idempotente dos administradores y dos clientes iniciales en MariaDB con contraseñas BCrypt.
 - La lógica de negocio cuenta con pruebas unitarias de servicios usando JUnit 5, Mockito y AssertJ.
-- Docker Compose levanta MySQL, Adminer, backend y frontend juntos de forma predeterminada.
+- Docker Compose levanta MariaDB, Adminer, backend y frontend juntos de forma predeterminada.
 
 ## Objetivo del proyecto
 
@@ -110,7 +110,7 @@ Se configuraron:
 
 - Maven Wrapper para compilar sin instalar Maven manualmente.
 - Java 25 como versión de compilación.
-- MySQL 8.4 para persistencia.
+- MariaDB 11.4 para persistencia.
 - Adminer para inspección de la base de datos.
 - Dockerfile multi-etapa para el backend.
 - Docker Compose para levantar el entorno completo.
@@ -282,7 +282,7 @@ El `PUT` recibe un formulario `multipart/form-data` con el campo `archivo` y req
 - Spring Security.
 - Spring Validation.
 - Spring Cloud Gateway Server MVC.
-- MySQL Connector/J.
+- MariaDB Java Client.
 - Lombok.
 - Cloudinary HTTP5.
 
@@ -297,7 +297,7 @@ El `PUT` recibe un formulario `multipart/form-data` con el campo `archivo` y req
 
 - Maven Wrapper.
 - Docker y Docker Compose.
-- MySQL 8.4.
+- MariaDB 11.4.
 - Adminer.
 - Eclipse Temurin JDK/JRE 25.
 - Nginx para servir el frontend y reenviar las solicitudes a la API.
@@ -307,7 +307,7 @@ El `PUT` recibe un formulario `multipart/form-data` con el campo `archivo` y req
 Para ejecutar el backend de forma local:
 
 - JDK 25.
-- Una instancia de MySQL accesible.
+- Una instancia de MariaDB accesible.
 - PowerShell o una terminal compatible con el Maven Wrapper.
 
 Para ejecutar el entorno completo:
@@ -322,7 +322,7 @@ El archivo [.env.example](./.env.example) contiene la plantilla de configuració
 Copy-Item .env.example .env
 ```
 
-Completar, como mínimo, las credenciales de MySQL:
+Completar, como mínimo, las credenciales de MariaDB:
 
 ```dotenv
 DB_NAME=ferreteria
@@ -336,10 +336,10 @@ Variables disponibles:
 | Variable | Uso | Valor habitual |
 |---|---|---|
 | `DB_NAME` | Nombre de la base de datos | `ferreteria` |
-| `DB_USER` | Usuario de MySQL | `ferreteria_user` |
-| `DB_PASSWORD` | Contraseña del usuario de MySQL | Obligatoria con Docker Compose |
-| `DB_ROOT_PASSWORD` | Contraseña root de MySQL | Obligatoria con Docker Compose |
-| `MYSQL_HOST_PORT` | Puerto local publicado por MySQL | `3308` |
+| `DB_USER` | Usuario de MariaDB | `ferreteria_user` |
+| `DB_PASSWORD` | Contraseña del usuario de MariaDB | Obligatoria con Docker Compose |
+| `DB_ROOT_PASSWORD` | Contraseña root de MariaDB | Obligatoria con Docker Compose |
+| `MARIADB_HOST_PORT` | Puerto local publicado por MariaDB | `3308` |
 | `ADMINER_PORT` | Puerto local de Adminer | `8081` |
 | `BACKEND_PORT` | Puerto local del backend | `8080` |
 | `FRONTEND_PORT` | Puerto local del frontend | `3000` |
@@ -378,14 +378,22 @@ http://localhost:8080
 
 La configuración usa por defecto:
 
-- Host de MySQL: `localhost`.
-- Puerto de MySQL: `3306`.
+- Host de MariaDB: `localhost`.
+- Puerto de MariaDB: `3306`.
 - Base de datos: `ferreteria`.
 - `spring.jpa.hibernate.ddl-auto=update`.
 
 Si la base de datos utiliza otros valores, definir `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` en el entorno antes de arrancar.
 
 ## Ejecución con Docker Compose
+
+Si ya ejecutabas la configuración anterior con MySQL, detené los contenedores obsoletos antes del primer inicio de MariaDB:
+
+```powershell
+docker compose down --remove-orphans
+```
+
+Este comando no elimina volúmenes. MariaDB usará `ferreteria_mariadb_data`, una base nueva; el volumen anterior de MySQL quedará intacto y sus datos no se migran automáticamente.
 
 Desde la raíz del proyecto:
 
@@ -397,10 +405,10 @@ Este comando levanta:
 
 | Servicio | Dirección |
 |---|---|
-| MySQL | `localhost:3308` |
+| MariaDB (red Docker) | `mariadb:3306` |
 | Adminer | `http://localhost:8081` |
 | Backend | `http://localhost:8080` |
-| MySQL (host) | `localhost:3308` |
+| MariaDB (host) | `localhost:3308` |
 
 El frontend queda disponible en:
 
@@ -420,7 +428,7 @@ docker compose logs -f backend
 # Detener los contenedores y conservar los datos
 docker compose down
 
-# Detener los contenedores y eliminar también el volumen de MySQL
+# Detener los contenedores y eliminar también el volumen de MariaDB
 docker compose down -v
 ```
 
@@ -492,11 +500,11 @@ Las pruebas cubren tanto flujos correctos como errores de negocio: recursos inex
 
 En desarrollo, Hibernate utiliza `ddl-auto=update` para crear o ajustar las tablas a partir de las entidades. Esta configuración es conveniente para desarrollo y pruebas, pero debe revisarse antes de un entorno productivo.
 
-Al iniciar, el backend también actualiza las restricciones MySQL obsoletas de `usuarios.rol` y `usuarios.tipo_usuario` para aceptar los roles actuales, incluido `VENDEDOR`; conserva los demás controles y los datos existentes.
+Al iniciar, el backend también actualiza las restricciones MariaDB obsoletas de `usuarios.rol` y `usuarios.tipo_usuario` para aceptar los roles actuales, incluido `VENDEDOR`; conserva los demás controles y los datos existentes.
 
-La base de datos MySQL de Docker utiliza un volumen persistente llamado `ferreteria_mysql_data`. Por eso `docker compose down` conserva la información, mientras que `docker compose down -v` la elimina.
+La base de datos MariaDB de Docker utiliza un volumen persistente llamado `ferreteria_mariadb_data`. Por eso `docker compose down` conserva la información, mientras que `docker compose down -v` la elimina. Este volumen es nuevo; el volumen anterior de MySQL no se migra ni se elimina automáticamente.
 
-Adminer está disponible en `http://localhost:8081`. Cuando se ejecuta con Docker Compose, el servidor de base de datos es `mysql`, no `localhost`.
+Adminer está disponible en `http://localhost:8081`. Cuando se ejecuta con Docker Compose, el servidor de base de datos es `mariadb`, no `localhost`.
 
 ## Próximas etapas sugeridas
 

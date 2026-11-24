@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, formatPrice } from './api';
 import { useAuth, useCart, useNotify } from './contexts';
 import {
-  CartRoute, CartSummary, EmptyState, ErrorBanner, Loading, ProductCard, ProtectedRoute, SectionTitle,
+  CartRoute, CartSummary, ConstructionLoader, EmptyState, ErrorBanner, Loading, ProductCard, ProtectedRoute, SectionTitle,
+  WhatsAppContactButton,
 } from './components';
+import constructionVideo from './assets/download.mp4';
 
 const placeholder = 'https://placehold.co/800x600/f2f4f8/778196?text=Producto';
 
@@ -137,11 +139,14 @@ function HomePage() {
   const [subcategories, setSubcategories] = useState([]);
   const [categoryId, setCategoryId] = useState('');
   const [subcategoryId, setSubcategoryId] = useState('');
+  const [priceRange, setPriceRange] = useState({ minimum: '', maximum: '' });
+  const [activePriceRange, setActivePriceRange] = useState({ minimum: '', maximum: '' });
   const [pageData, setPageData] = useState({ contenido: [], pagina: 0, totalPaginas: 0, totalElementos: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const { user } = useAuth();
-  const { setCart } = useCart();
+  const [initialLoadStatus, setInitialLoadStatus] = useState('loading');
+  const { user, loading: authLoading } = useAuth();
+  const { loading: cartLoading, setCart } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
   const notify = useNotify();
@@ -154,6 +159,8 @@ function HomePage() {
       if (query.trim()) params.set('texto', query.trim());
       if (categoryId) params.set('idCategoria', categoryId);
       if (subcategoryId) params.set('idSubcategoria', subcategoryId);
+      if (activePriceRange.minimum) params.set('precioMinimo', activePriceRange.minimum);
+      if (activePriceRange.maximum) params.set('precioMaximo', activePriceRange.maximum);
       const result = await api(`/productos?${params}`);
       setPageData(result);
     } catch (requestError) {
@@ -161,12 +168,46 @@ function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, [query, categoryId, subcategoryId]);
+  }, [query, categoryId, subcategoryId, activePriceRange]);
 
-  useEffect(() => { loadCatalog(); }, [loadCatalog]);
+  const loadInitialData = useCallback(async () => {
+    setInitialLoadStatus('loading');
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({ page: 0, size: 12, sort: 'nombre,asc' });
+      if (query.trim()) params.set('texto', query.trim());
+      const [categoryList, result] = await Promise.all([
+        api('/categorias'),
+        api(`/productos?${params}`),
+      ]);
+      setCategories(categoryList);
+      setPageData(result);
+      setInitialLoadStatus('ready');
+    } catch (requestError) {
+      setError(requestError.message);
+      setInitialLoadStatus('error');
+    } finally {
+      setLoading(false);
+    }
+  }, [query]);
+
+  const filterKey = [query, categoryId, subcategoryId, activePriceRange.minimum, activePriceRange.maximum].join('|');
+  const previousFilterKey = useRef(filterKey);
+
   useEffect(() => {
-    api('/categorias').then(setCategories).catch((requestError) => setError(requestError.message));
+    loadInitialData();
   }, []);
+
+  useEffect(() => {
+    if (previousFilterKey.current === filterKey) return;
+    previousFilterKey.current = filterKey;
+    loadCatalog();
+  }, [filterKey, loadCatalog]);
+
+  const retryInitialLoad = () => {
+    loadInitialData();
+  };
   useEffect(() => {
     setSubcategoryId('');
     if (!categoryId) {
@@ -196,8 +237,34 @@ function HomePage() {
     }
   };
 
+  const applyPriceFilter = (event) => {
+    event.preventDefault();
+    const minimum = priceRange.minimum === '' ? null : Number(priceRange.minimum);
+    const maximum = priceRange.maximum === '' ? null : Number(priceRange.maximum);
+    if ((minimum !== null && minimum < 0) || (maximum !== null && maximum < 0)) {
+      setError('Los precios deben ser mayores o iguales a cero.');
+      return;
+    }
+    if (minimum !== null && maximum !== null && minimum > maximum) {
+      setError('El precio mínimo no puede superar al precio máximo.');
+      return;
+    }
+    setError('');
+    setActivePriceRange(priceRange);
+  };
+
+  const showConstructionLoader = initialLoadStatus === 'loading'
+    || initialLoadStatus === 'error'
+    || (initialLoadStatus === 'ready' && (authLoading || cartLoading));
+
   return (
     <>
+      {showConstructionLoader && (
+        <ConstructionLoader
+          error={initialLoadStatus === 'error' ? error : ''}
+          onRetry={retryInitialLoad}
+        />
+      )}
       <section className="hero-section">
         <div className="container hero-content">
           <div className="hero-copy">
@@ -208,9 +275,10 @@ function HomePage() {
             <div className="hero-trust"><span><i className="bi bi-check-circle-fill" /> Calidad garantizada</span><span><i className="bi bi-check-circle-fill" /> Atención personalizada</span></div>
           </div>
           <div className="hero-illustration" aria-hidden="true">
-            <div className="hero-sun" />
-            <div className="hero-card"><i className="bi bi-house-gear-fill" /><strong>Tu proyecto</strong><span>Empieza hoy</span></div>
-            <div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" />
+            <div className="hero-video-frame">
+              <video src={constructionVideo} autoPlay muted loop playsInline preload="metadata" />
+              <span className="hero-video-caption">Manos a la obra</span>
+            </div>
             <i className="bi bi-hammer floating-tool tool-one" /><i className="bi bi-rulers floating-tool tool-two" />
             <span className="hero-dot dot-one" /><span className="hero-dot dot-two" />
           </div>
@@ -253,6 +321,42 @@ function HomePage() {
             </select>
           </div>
         )}
+        <form className="price-filter" onSubmit={applyPriceFilter}>
+          <strong><i className="bi bi-currency-dollar me-1" />Filtrar por precio</strong>
+          <label>
+            <span>Desde</span>
+            <input
+              type="number"
+              className="form-control"
+              min="0"
+              step="0.01"
+              value={priceRange.minimum}
+              onChange={(event) => setPriceRange({ ...priceRange, minimum: event.target.value })}
+              aria-label="Precio mínimo"
+              placeholder="$ mínimo"
+            />
+          </label>
+          <label>
+            <span>Hasta</span>
+            <input
+              type="number"
+              className="form-control"
+              min="0"
+              step="0.01"
+              value={priceRange.maximum}
+              onChange={(event) => setPriceRange({ ...priceRange, maximum: event.target.value })}
+              aria-label="Precio máximo"
+              placeholder="$ máximo"
+            />
+          </label>
+          <button type="submit" className="btn btn-outline-primary">Aplicar</button>
+          {(activePriceRange.minimum || activePriceRange.maximum) && (
+            <button type="button" className="btn btn-link" onClick={() => {
+              setPriceRange({ minimum: '', maximum: '' });
+              setActivePriceRange({ minimum: '', maximum: '' });
+            }}>Limpiar</button>
+          )}
+        </form>
         {loading ? <Loading label="Buscando productos..." /> : pageData.contenido?.length ? (
           <>
             <div className="product-grid">
@@ -287,6 +391,13 @@ function Pagination({ page, totalPages, onChange }) {
 function ProductPage() {
   const { id: productId } = useParams();
   const [product, setProduct] = useState(null);
+  const [reviews, setReviews] = useState([]);
+  const [loadingReviews, setLoadingReviews] = useState(true);
+  const [reviewError, setReviewError] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewForm, setReviewForm] = useState({
+    nombre: '', apellido: '', correo: '', comentario: '', calificacion: 5,
+  });
   const [loading, setLoading] = useState(true);
   const [quantity, setQuantity] = useState(1);
   const { user } = useAuth();
@@ -296,8 +407,22 @@ function ProductPage() {
   const notify = useNotify();
 
   useEffect(() => {
-    api(`/productos/${productId}`).then(setProduct).catch((error) => notify(error.message, 'danger')).finally(() => setLoading(false));
-  }, [productId]);
+    let active = true;
+    setLoading(true);
+    setProduct(null);
+    setLoadingReviews(true);
+    setReviews([]);
+    setReviewError('');
+    api(`/productos/${productId}`)
+      .then((result) => { if (active) setProduct(result); })
+      .catch((error) => { if (active) notify(error.message, 'danger'); })
+      .finally(() => { if (active) setLoading(false); });
+    api(`/productos/${productId}/resenas`)
+      .then((result) => { if (active) setReviews(result); })
+      .catch((error) => { if (active) setReviewError(error.message); })
+      .finally(() => { if (active) setLoadingReviews(false); });
+    return () => { active = false; };
+  }, [productId, notify]);
 
   const addToCart = async () => {
     if (user?.rol !== 'CLIENTE') {
@@ -313,9 +438,32 @@ function ProductPage() {
     }
   };
 
+  const submitReview = async (event) => {
+    event.preventDefault();
+    setReviewSubmitting(true);
+    setReviewError('');
+    try {
+      const saved = await api(`/productos/${productId}/resenas`, {
+        method: 'POST',
+        body: JSON.stringify(reviewForm),
+      });
+      setReviews((current) => [saved, ...current]);
+      setReviewForm({ nombre: '', apellido: '', correo: '', comentario: '', calificacion: 5 });
+      notify('Tu reseña fue publicada.');
+    } catch (error) {
+      setReviewError(error.message);
+      notify(error.message, 'danger');
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
   if (loading) return <div className="container page-container"><Loading /></div>;
   if (!product) return <div className="container page-container"><EmptyState icon="bi-box" title="No encontramos este producto" description="Puede que ya no esté disponible." action="Volver al catálogo" /></div>;
 
+  const averageRating = reviews.length
+    ? reviews.reduce((sum, review) => sum + review.calificacion, 0) / reviews.length
+    : 0;
   return (
     <div className="container page-container">
       <div className="breadcrumbs"><Link to="/">Inicio</Link><i className="bi bi-chevron-right" /><span>{product.nombreCategoria}</span><i className="bi bi-chevron-right" /><span>{product.nombre}</span></div>
@@ -324,17 +472,85 @@ function ProductPage() {
         <div className="detail-info">
           <span className="detail-category">{product.nombreCategoria} · {product.nombreSubcategoria}</span>
           <h1>{product.nombre}</h1>
+          <div className="detail-review-summary" aria-label={`${reviews.length} reseñas`}>
+            <span className="review-stars" aria-hidden="true">{'★'.repeat(Math.round(averageRating))}{'☆'.repeat(5 - Math.round(averageRating))}</span>
+            <span>{reviews.length ? `${averageRating.toFixed(1)} (${reviews.length} reseñas)` : 'Sin reseñas todavía'}</span>
+          </div>
           <div className="detail-price">{formatPrice(product.precio)}</div>
           <div className="detail-stock"><i className="bi bi-check-circle-fill me-2" />{product.stock > 0 ? `Stock disponible: ${product.stock} unidades` : 'Sin stock disponible'}</div>
           <p className="detail-description">{product.descripcion || 'Un producto seleccionado para acompañar tus proyectos de construcción y renovación.'}</p>
           <div className="detail-delivery"><i className="bi bi-truck me-2" /><span><strong>Envío a todo el país</strong><small>Coordinamos la entrega después de tu compra.</small></span></div>
           <div className="detail-buy-row">
             <div className="quantity-control"><button aria-label="Restar" onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><span>{quantity}</span><button aria-label="Sumar" disabled={quantity >= product.stock} onClick={() => setQuantity(Math.min(product.stock, quantity + 1))}>+</button></div>
-            <button className="btn btn-primary btn-lg" disabled={!product.stock} onClick={addToCart}><i className="bi bi-cart-plus me-2" />Agregar al carrito</button>
+            <div className="detail-buy-actions">
+              <button className="btn btn-primary btn-lg" disabled={!product.stock} onClick={addToCart}><i className="bi bi-cart-plus me-2" />Agregar al carrito</button>
+              <WhatsAppContactButton product={product} source="la ficha de este producto" />
+            </div>
           </div>
           <div className="detail-protected"><i className="bi bi-shield-check me-2" />Comprá con la tranquilidad de una compra protegida.</div>
         </div>
       </div>
+      <section className="product-reviews">
+        <div className="reviews-heading">
+          <div><span className="eyebrow">OPINIONES DE LA COMUNIDAD</span><h2>Comentarios y reseñas</h2></div>
+          <span>{reviews.length} {reviews.length === 1 ? 'reseña' : 'reseñas'}</span>
+        </div>
+        <form className="review-form" onSubmit={submitReview}>
+          <h3>Dejá tu reseña</h3>
+          <p>No necesitás una cuenta. Usamos tu correo únicamente para validar la publicación.</p>
+          <div className="form-row">
+            <label>Nombre
+              <input className="form-control" required maxLength={50} value={reviewForm.nombre} onChange={(event) => setReviewForm({ ...reviewForm, nombre: event.target.value })} />
+            </label>
+            <label>Apellido
+              <input className="form-control" required maxLength={50} value={reviewForm.apellido} onChange={(event) => setReviewForm({ ...reviewForm, apellido: event.target.value })} />
+            </label>
+          </div>
+          <label>Correo electrónico
+            <input className="form-control" type="email" required maxLength={50} autoComplete="email" value={reviewForm.correo} onChange={(event) => setReviewForm({ ...reviewForm, correo: event.target.value })} />
+          </label>
+          <fieldset className="review-rating">
+            <legend>Tu calificación</legend>
+            <div className="review-rating-options">
+              {[1, 2, 3, 4, 5].map((rating) => (
+                <label key={rating}>
+                  <input
+                    type="radio"
+                    name="calificacion"
+                    value={rating}
+                    checked={reviewForm.calificacion === rating}
+                    onChange={() => setReviewForm({ ...reviewForm, calificacion: rating })}
+                  />
+                  <span aria-label={`${rating} estrellas`}>★</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label>Comentario
+            <textarea className="form-control" required minLength={10} maxLength={1000} rows="4" value={reviewForm.comentario} onChange={(event) => setReviewForm({ ...reviewForm, comentario: event.target.value })} placeholder="Contanos qué te pareció este producto (mínimo 10 caracteres)." />
+          </label>
+          {reviewError && <div className="alert alert-danger" role="alert">{reviewError}</div>}
+          <button className="btn btn-primary" type="submit" disabled={reviewSubmitting}>
+            {reviewSubmitting ? 'Publicando reseña…' : 'Publicar reseña'}
+          </button>
+        </form>
+        <div className="review-list">
+          {loadingReviews ? <Loading label="Cargando reseñas..." /> : reviewError && !reviews.length ? (
+            <ErrorBanner message={reviewError} />
+          ) : reviews.length ? reviews.map((review) => (
+            <article className="review-card" key={review.idResena}>
+              <div className="review-card-heading">
+                <strong>{review.nombre} {review.apellido}</strong>
+                <span className="review-stars" aria-label={`${review.calificacion} de 5 estrellas`}>
+                  {'★'.repeat(review.calificacion)}{'☆'.repeat(5 - review.calificacion)}
+                </span>
+              </div>
+              <p>{review.comentario}</p>
+              <time dateTime={review.fechaCreacion}>{new Date(review.fechaCreacion).toLocaleDateString('es-AR')}</time>
+            </article>
+          )) : <p className="reviews-empty">Todavía no hay opiniones. ¡Sé la primera persona en compartir la tuya!</p>}
+        </div>
+      </section>
     </div>
   );
 }
@@ -481,7 +697,7 @@ function VendorRegisterPage() {
           <div className="form-row"><div><label htmlFor="seller-nombre">Nombre</label><input id="seller-nombre" name="nombre" className="form-control" required maxLength={50} value={form.nombre} onChange={onChange} /></div><div><label htmlFor="seller-apellido">Apellido</label><input id="seller-apellido" name="apellido" className="form-control" required maxLength={50} value={form.apellido} onChange={onChange} /></div></div>
           <label htmlFor="seller-email">Correo electrónico</label><input id="seller-email" type="email" name="email" className="form-control" autoComplete="email" required maxLength={50} value={form.email} onChange={onChange} />
           <label htmlFor="seller-password">Contraseña</label><input id="seller-password" type="password" name="password" className="form-control" autoComplete="new-password" minLength={8} maxLength={72} required value={form.password} onChange={onChange} />
-          <label htmlFor="seller-telefono">Teléfono <span className="optional">(opcional)</span></label><input id="seller-telefono" name="telefono" className="form-control" maxLength={15} value={form.telefono} onChange={onChange} />
+          <label htmlFor="seller-telefono">Celular para WhatsApp</label><input id="seller-telefono" name="telefono" type="tel" className="form-control" autoComplete="tel" placeholder="+54 9 11 1234-5678" pattern="\+?[0-9 ()-]{8,20}" title="Ingresá entre 8 y 15 dígitos; podés incluir el prefijo internacional." maxLength={20} required value={form.telefono} onChange={onChange} /><div className="seller-category-help">Incluí el código de país para que puedan contactarte por WhatsApp.</div>
           <label htmlFor="seller-direccion">Dirección <span className="optional">(opcional)</span></label><input id="seller-direccion" name="direccion" className="form-control" maxLength={255} value={form.direccion} onChange={onChange} />
           <button className="btn btn-primary btn-lg w-100 mt-2" disabled={submitting}>{submitting ? 'Enviando solicitud...' : 'Solicitar cuenta vendedora'}</button>
         </form>

@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 public record UsuarioUpdateRequest(
         @NotBlank @Size(max = 50) String nombre,
         @NotBlank @Size(max = 50) String apellido,
-        @Size(max = 15) String telefono,
+        @Size(max = 20) String telefono,
         @Size(max = 255) String direccion
 ) {
 }

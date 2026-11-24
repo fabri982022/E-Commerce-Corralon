@@ -5,6 +5,7 @@ import e.commerce.digital.dto.producto.ProductoFiltroRequest;
 import e.commerce.digital.dto.producto.ProductoRequest;
 import e.commerce.digital.dto.producto.ProductoResponse;
 import e.commerce.digital.exception.RecursoNoEncontradoException;
+import e.commerce.digital.exception.OperacionInvalidaException;
 import e.commerce.digital.mapper.ProductoMapper;
 import e.commerce.digital.models.Producto;
 import e.commerce.digital.models.Subcategoria;
@@ -15,6 +16,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
 
 @Service
 @RequiredArgsConstructor
@@ -81,12 +84,24 @@ public class ProductoService {
         String texto = null;
         Long idCategoria = null;
         Long idSubcategoria = null;
+        BigDecimal precioMinimo = null;
+        BigDecimal precioMaximo = null;
         if (filtro != null) {
             texto = (filtro.texto() == null || filtro.texto().isBlank()) ? null : filtro.texto().trim();
             idCategoria = filtro.idCategoria();
             idSubcategoria = filtro.idSubcategoria();
+            precioMinimo = filtro.precioMinimo();
+            precioMaximo = filtro.precioMaximo();
+            if ((precioMinimo != null && precioMinimo.signum() < 0)
+                    || (precioMaximo != null && precioMaximo.signum() < 0)) {
+                throw new OperacionInvalidaException("Los precios deben ser mayores o iguales a cero");
+            }
+            if (precioMinimo != null && precioMaximo != null && precioMinimo.compareTo(precioMaximo) > 0) {
+                throw new OperacionInvalidaException("El precio mínimo no puede superar al precio máximo");
+            }
         }
-        Page<Producto> pagina = productoRepository.buscar(texto, idCategoria, idSubcategoria, soloActivos, pageable);
+        Page<Producto> pagina = productoRepository.buscar(
+                texto, idCategoria, idSubcategoria, precioMinimo, precioMaximo, soloActivos, pageable);
         return PageResponse.desde(pagina.map(productoMapper::toResponse));
     }
 

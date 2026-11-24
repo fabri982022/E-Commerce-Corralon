@@ -1,35 +1,34 @@
-# Ferretería: MySQL + Adminer + backend (Spring Boot, Java 25) + frontend (React + Nginx).
+# Ferretería: MariaDB + Adminer + backend (Spring Boot, Java 25) + frontend (React + Nginx).
 #
 #   Levantar todos los servicios:                docker compose up -d --build
 #   Ver la tienda:                               http://localhost:3000
 #   Ver logs del backend:                        docker compose logs -f backend
 #   Detener (conserva los datos):                docker compose down
-#   Detener y BORRAR los datos de MySQL:         docker compose down -v
+#   Detener y BORRAR los datos de MariaDB:        docker compose down -v
 
 name: ferreteria
 
 services:
 
   # ---------- Base de datos ----------
-  mysql:
-    image: mysql:8.4
-    container_name: ferreteria-mysql
+  mariadb:
+    image: mariadb:11.4
+    container_name: ferreteria-mariadb
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: ${DB_NAME:-ferreteria}
-      MYSQL_USER: ${DB_USER:-ferreteria_user}          # no puede ser "root": la imagen lo prohíbe
-      MYSQL_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD en el archivo .env}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Defina DB_ROOT_PASSWORD en el archivo .env}
+      MARIADB_DATABASE: ${DB_NAME:-ferreteria}
+      MARIADB_USER: ${DB_USER:-ferreteria_user}          # no puede ser "root": la imagen lo prohíbe
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD en el archivo .env}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Defina DB_ROOT_PASSWORD en el archivo .env}
       TZ: ${TZ:-America/Argentina/Jujuy}
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     ports:
       # Solo accesible desde esta computadora; usa 3308 para evitar conflictos con 3306/3307
-      - "127.0.0.1:${MYSQL_HOST_PORT:-3308}:3306"
+      - "127.0.0.1:${MARIADB_HOST_PORT:-${MYSQL_HOST_PORT:-3308}}:3306"
     volumes:
-      - mysql_data:/var/lib/mysql                       # los datos sobreviven a down y a reconstruir imágenes
+      - mariadb_data:/var/lib/mysql                     # los datos sobreviven a down y a reconstruir imágenes
     healthcheck:
-      # Por TCP (127.0.0.1): durante la inicialización MySQL solo escucha por socket, así no se marca sano antes de tiempo
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -41,10 +40,10 @@ services:
     container_name: ferreteria-adminer
     restart: unless-stopped
     depends_on:
-      mysql:
+      mariadb:
         condition: service_healthy
     environment:
-      ADMINER_DEFAULT_SERVER: mysql                     # el servidor ya aparece cargado en el login
+      ADMINER_DEFAULT_SERVER: mariadb                   # el servidor ya aparece cargado en el login
     ports:
       - "127.0.0.1:${ADMINER_PORT:-8081}:8080"
 
@@ -56,10 +55,10 @@ services:
     container_name: ferreteria-backend
     restart: unless-stopped
     depends_on:
-      mysql:
+      mariadb:
         condition: service_healthy
     environment:
-      DB_HOST: mysql                                    # nombre del servicio en la red de Docker
+      DB_HOST: mariadb                                  # nombre del servicio en la red de Docker
       DB_PORT: 3306
       DB_NAME: ${DB_NAME:-ferreteria}
       DB_USER: ${DB_USER:-ferreteria_user}
@@ -105,5 +104,5 @@ services:
       - "${FRONTEND_PORT:-3000}:80"
 
 volumes:
-  mysql_data:
-    name: ferreteria_mysql_data
+  mariadb_data:
+    name: ferreteria_mariadb_data

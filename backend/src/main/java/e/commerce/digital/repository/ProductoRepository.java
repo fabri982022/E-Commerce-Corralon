@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -17,7 +18,7 @@ import java.util.Optional;
 public interface ProductoRepository extends JpaRepository<Producto, Long> {
 
     /**
-     * Búsqueda paginada con filtros opcionales (texto, categoría, subcategoría).
+     * Búsqueda paginada con filtros opcionales (texto, categoría, subcategoría y precio).
      * soloActivos = true  -> catálogo público: producto, subcategoría y categoría activos.
      * soloActivos = false -> panel administrativo: incluye inactivos.
      */
@@ -33,10 +34,14 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
                    OR LOWER(p.descripcion) LIKE LOWER(CONCAT('%', :texto, '%')))
               AND (:idCategoria IS NULL OR c.idCategoria = :idCategoria)
               AND (:idSubcategoria IS NULL OR s.idSubcategoria = :idSubcategoria)
+              AND (:precioMinimo IS NULL OR p.precio >= :precioMinimo)
+              AND (:precioMaximo IS NULL OR p.precio <= :precioMaximo)
             """)
     Page<Producto> buscar(@Param("texto") String texto,
                           @Param("idCategoria") Long idCategoria,
                           @Param("idSubcategoria") Long idSubcategoria,
+                          @Param("precioMinimo") BigDecimal precioMinimo,
+                          @Param("precioMaximo") BigDecimal precioMaximo,
                           @Param("soloActivos") boolean soloActivos,
                           Pageable pageable);
 

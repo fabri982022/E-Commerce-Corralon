@@ -14,6 +14,7 @@ import e.commerce.digital.mapper.UsuarioMapper;
 import e.commerce.digital.models.Carrito;
 import e.commerce.digital.models.Usuario;
 import e.commerce.digital.models.UsuarioCliente;
+import e.commerce.digital.models.UsuarioVendedor;
 import e.commerce.digital.repository.UsuarioRepository;
 import e.commerce.digital.util.enumerated.Rol;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class UsuarioService {
     /** Solicitud pública de cuenta vendedora: requiere aprobación administrativa antes de iniciar sesión. */
     @Transactional
     public UsuarioResponse solicitarAltaVendedor(RegistroVendedorRequest req) {
+        validarTelefonoVendedor(req.telefono());
         String email = normalizar(req.email());
         validarEmailLibre(email);
 
@@ -58,6 +60,9 @@ public class UsuarioService {
     /** Alta hecha por un administrador: crea el usuario con el rol seleccionado. */
     @Transactional
     public UsuarioResponse crearPorAdmin(UsuarioAdminRequest req) {
+        if (req.rol() == Rol.VENDEDOR) {
+            validarTelefonoVendedor(req.telefono());
+        }
         String email = normalizar(req.email());
         validarEmailLibre(email);
 
@@ -77,6 +82,9 @@ public class UsuarioService {
     @Transactional
     public UsuarioResponse actualizarPerfil(String email, UsuarioUpdateRequest req) {
         Usuario usuario = buscarPorEmail(email);
+        if (usuario instanceof UsuarioVendedor) {
+            validarTelefonoVendedor(req.telefono());
+        }
         usuarioMapper.updateEntity(usuario, req);
         return usuarioMapper.toResponse(usuario);
     }
@@ -117,6 +125,15 @@ public class UsuarioService {
     private void validarEmailLibre(String email) {
         if (usuarioRepository.existsByEmail(email)) {
             throw new ConflictoException("Ya existe un usuario con ese correo electrónico");
+        }
+    }
+
+    private void validarTelefonoVendedor(String telefono) {
+        long digitos = telefono == null ? 0 : telefono.chars().filter(Character::isDigit).count();
+        if (telefono == null || telefono.isBlank() || telefono.length() > 20 || digitos < 8 || digitos > 15
+                || !telefono.matches("^\\+?[0-9 ()-]+$")) {
+            throw new OperacionInvalidaException(
+                    "El teléfono del vendedor es obligatorio y debe contener entre 8 y 15 dígitos");
         }
     }
 

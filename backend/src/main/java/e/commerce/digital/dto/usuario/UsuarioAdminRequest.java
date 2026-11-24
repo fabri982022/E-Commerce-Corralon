@@ -13,7 +13,7 @@ public record UsuarioAdminRequest(
         @NotBlank @Size(max = 50) String apellido,
         @NotBlank @Email @Size(max = 50) String email,
         @NotBlank @Size(min = 8, max = 72) String password,
-        @Size(max = 15) String telefono,
+        @Size(max = 20) String telefono,
         @Size(max = 255) String direccion,
         @NotNull Rol rol
 ) {

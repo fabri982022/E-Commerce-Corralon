@@ -35,7 +35,7 @@ public abstract class Usuario {
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
-    @Column(length = 15)
+    @Column(length = 20)
     private String telefono;
 
     @Column(length = 255)
