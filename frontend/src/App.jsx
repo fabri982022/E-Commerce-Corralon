@@ -1179,7 +1179,7 @@ function AuthLayout({ children }) {
 }
 
 function CartPage() {
-  const { cart, setCart, updateCartItem, removeCartItem, loading, error, refresh } = useCart();
+  const { cart, updateCartItem, removeCartItem, clearCart: emptyCart, loading, error, refresh } = useCart();
   const notify = useNotify();
   const [busyItem, setBusyItem] = useState(null);
 
@@ -1207,7 +1207,7 @@ function CartPage() {
   };
   const clearCart = async () => {
     try {
-      setCart(await api('/carrito', { method: 'DELETE' }));
+      await emptyCart();
       notify('Vaciaste tu carrito.');
     } catch (error) {
       notify(error.message, 'danger');

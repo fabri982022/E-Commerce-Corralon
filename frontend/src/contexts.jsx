@@ -58,6 +58,12 @@ export function CartProvider({ children }) {
     return result;
   }, [updateCart]);
 
+  const clearCart = useCallback(async () => {
+    const result = await api('/carrito', { method: 'DELETE' });
+    updateCart(result);
+    return result;
+  }, [updateCart]);
+
   const refresh = useCallback(async () => {
     if (authLoading) {
       setLoading(true);
@@ -94,10 +100,11 @@ export function CartProvider({ children }) {
     setCart: updateCart,
     updateCartItem,
     removeCartItem,
+    clearCart,
     loading,
     error,
     refresh,
-  }), [cart, loading, error, refresh, updateCart, updateCartItem, removeCartItem]);
+  }), [cart, loading, error, refresh, updateCart, updateCartItem, removeCartItem, clearCart]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 

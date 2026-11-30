@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { useAuth, useCart } from './contexts';
+import { useAuth, useCart, useNotify } from './contexts';
 import { formatPrice } from './api';
 
 export function Loading({ label = 'Cargando...' }) {
@@ -160,16 +160,19 @@ export function CartSummary({ cart, buttonText = 'Continuar la compra', to = '/c
 
 export function FloatingCart() {
   const { user } = useAuth();
-  const { cart, updateCartItem, removeCartItem } = useCart();
+  const { cart, updateCartItem, removeCartItem, clearCart: emptyCart } = useCart();
+  const notify = useNotify();
   const location = useLocation();
   const [expanded, setExpanded] = useState(false);
   const [busyItem, setBusyItem] = useState(null);
+  const [clearing, setClearing] = useState(false);
   const [error, setError] = useState('');
   const items = cart.items || [];
   const itemCount = items.reduce((total, item) => total + item.cantidad, 0);
+  const isBusy = busyItem !== null || clearing;
 
   const updateQuantity = async (item, quantity) => {
-    if (busyItem !== null) return;
+    if (isBusy) return;
     setBusyItem(item.idCarritoItem);
     setError('');
     try {
@@ -186,7 +189,7 @@ export function FloatingCart() {
   };
 
   const removeItem = async (item) => {
-    if (busyItem !== null) return;
+    if (isBusy) return;
     setBusyItem(item.idCarritoItem);
     setError('');
     try {
@@ -195,6 +198,22 @@ export function FloatingCart() {
       setError(requestError.message);
     } finally {
       setBusyItem(null);
+    }
+  };
+
+  const emptyShoppingCart = async () => {
+    if (isBusy) return;
+    setClearing(true);
+    setError('');
+    try {
+      await emptyCart();
+      notify('Vaciaste tu carrito.');
+      setExpanded(false);
+    } catch (requestError) {
+      setError(requestError.message);
+      setExpanded(true);
+    } finally {
+      setClearing(false);
     }
   };
 
@@ -251,21 +270,21 @@ export function FloatingCart() {
                     <button
                       type="button"
                       aria-label={`Disminuir cantidad de ${item.nombreProducto}`}
-                      disabled={busyItem !== null}
+                      disabled={isBusy}
                       onClick={() => updateQuantity(item, item.cantidad - 1)}
                     >−</button>
                     <span>{item.cantidad}</span>
                     <button
                       type="button"
                       aria-label={`Aumentar cantidad de ${item.nombreProducto}`}
-                      disabled={busyItem !== null}
+                      disabled={isBusy}
                       onClick={() => updateQuantity(item, item.cantidad + 1)}
                     >+</button>
                   </div>
                   <button
                     type="button"
                     className="floating-cart-remove"
-                    disabled={busyItem !== null}
+                    disabled={isBusy}
                     onClick={() => removeItem(item)}
                   >
                     Quitar
@@ -284,20 +303,33 @@ export function FloatingCart() {
           </div>
         </div>
       </section>
-      <button
-        type="button"
-        className="floating-cart-toggle"
-        aria-expanded={expanded}
-        aria-controls="floating-cart-panel"
-        onClick={() => setExpanded((isExpanded) => !isExpanded)}
-      >
-        <span className="floating-cart-icon" aria-hidden="true"><i className="bi bi-cart3" /></span>
-        <span className="floating-cart-summary">
-          <strong>Mi carrito · {itemCount} {itemCount === 1 ? 'producto' : 'productos'}</strong>
-          <small>Total: {formatPrice(cart.total)}</small>
-        </span>
-        <span className="floating-cart-toggle-label">{expanded ? 'Minimizar' : 'Ver pedido'}</span>
-      </button>
+      <div className="floating-cart-controls">
+        <button
+          type="button"
+          className="floating-cart-toggle"
+          aria-expanded={expanded}
+          aria-controls="floating-cart-panel"
+          onClick={() => setExpanded((isExpanded) => !isExpanded)}
+        >
+          <span className="floating-cart-icon" aria-hidden="true"><i className="bi bi-cart3" /></span>
+          <span className="floating-cart-summary">
+            <strong>Mi carrito · {itemCount} {itemCount === 1 ? 'producto' : 'productos'}</strong>
+            <small>Total: {formatPrice(cart.total)}</small>
+          </span>
+          <span className="floating-cart-toggle-label">{expanded ? 'Minimizar' : 'Ver pedido'}</span>
+        </button>
+        <button
+          type="button"
+          className="floating-cart-clear"
+          aria-label="Vaciar carrito"
+          title="Vaciar carrito"
+          disabled={isBusy}
+          onClick={emptyShoppingCart}
+        >
+          <i className="bi bi-brush-fill" aria-hidden="true" />
+          <span>Vaciar</span>
+        </button>
+      </div>
     </aside>
   );
 }
