@@ -4,6 +4,7 @@ import e.commerce.digital.models.Producto;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -37,6 +38,7 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
               AND (:precioMinimo IS NULL OR p.precio >= :precioMinimo)
               AND (:precioMaximo IS NULL OR p.precio <= :precioMaximo)
             """)
+    @EntityGraph(attributePaths = {"subcategoria", "subcategoria.categoria", "vendedor"})
     Page<Producto> buscar(@Param("texto") String texto,
                           @Param("idCategoria") Long idCategoria,
                           @Param("idSubcategoria") Long idSubcategoria,
