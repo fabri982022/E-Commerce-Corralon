@@ -43,6 +43,21 @@ export function CartProvider({ children }) {
     setError('');
   }, []);
 
+  const updateCartItem = useCallback(async (itemId, quantity) => {
+    const result = await api(`/carrito/items/${itemId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ cantidad: quantity }),
+    });
+    updateCart(result);
+    return result;
+  }, [updateCart]);
+
+  const removeCartItem = useCallback(async (itemId) => {
+    const result = await api(`/carrito/items/${itemId}`, { method: 'DELETE' });
+    updateCart(result);
+    return result;
+  }, [updateCart]);
+
   const refresh = useCallback(async () => {
     if (authLoading) {
       setLoading(true);
@@ -74,7 +89,15 @@ export function CartProvider({ children }) {
     refresh().catch(() => {});
   }, [refresh]);
 
-  const value = useMemo(() => ({ cart, setCart: updateCart, loading, error, refresh }), [cart, loading, error, refresh, updateCart]);
+  const value = useMemo(() => ({
+    cart,
+    setCart: updateCart,
+    updateCartItem,
+    removeCartItem,
+    loading,
+    error,
+    refresh,
+  }), [cart, loading, error, refresh, updateCart, updateCartItem, removeCartItem]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 

@@ -4,7 +4,7 @@ import { GoogleLogin } from '@react-oauth/google';
 import { api, formatPrice } from './api';
 import { useAuth, useCart, useNotify } from './contexts';
 import {
-  CartRoute, CartSummary, ConstructionLoader, EmptyState, ErrorBanner, Loading, ProductCard, ProtectedRoute, SectionTitle,
+  CartRoute, CartSummary, ConstructionLoader, EmptyState, ErrorBanner, FloatingCart, Loading, ProductCard, ProtectedRoute, SectionTitle,
   WhatsAppContactButton,
 } from './components';
 import constructionVideo from './assets/download.mp4';
@@ -123,6 +123,7 @@ function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
+      <FloatingCart />
       <Footer />
     </div>
   );
@@ -742,7 +743,6 @@ function ProductPage() {
     try {
       setCart(await api('/carrito/items', { method: 'POST', body: JSON.stringify({ idProducto: product.idProducto, cantidad: quantity }) }));
       notify('Producto agregado al carrito.');
-      navigate('/carrito');
     } catch (error) {
       notify(error.message, 'danger');
     }
@@ -889,7 +889,12 @@ function AuthPage() {
       setUser(profile);
       setCart(updatedCart);
       notify('Producto agregado al carrito.');
-      return navigate('/carrito', { replace: true });
+      const target = location.state?.returnTo;
+      return navigate({
+        pathname: target?.pathname || '/',
+        search: target?.search || '',
+        hash: target?.hash || '',
+      }, { replace: true });
     }
     setUser(profile);
     const target = location.state?.returnTo;
@@ -999,7 +1004,12 @@ function RegisterPage() {
         setUser(profile);
         setCart(updatedCart);
         notify('Producto agregado al carrito.');
-        return navigate('/carrito', { replace: true });
+        const target = location.state?.returnTo;
+        return navigate({
+          pathname: target?.pathname || '/',
+          search: target?.search || '',
+          hash: target?.hash || '',
+        }, { replace: true });
       }
 
       setUser(profile);
@@ -1169,7 +1179,7 @@ function AuthLayout({ children }) {
 }
 
 function CartPage() {
-  const { cart, setCart, loading, error, refresh } = useCart();
+  const { cart, setCart, updateCartItem, removeCartItem, loading, error, refresh } = useCart();
   const notify = useNotify();
   const [busyItem, setBusyItem] = useState(null);
 
@@ -1177,8 +1187,7 @@ function CartPage() {
     if (quantity < 1) return removeItem(item.idCarritoItem);
     setBusyItem(item.idCarritoItem);
     try {
-      const result = await api(`/carrito/items/${item.idCarritoItem}`, { method: 'PUT', body: JSON.stringify({ cantidad: quantity }) });
-      setCart(result);
+      await updateCartItem(item.idCarritoItem, quantity);
     } catch (error) {
       notify(error.message, 'danger');
     } finally {
@@ -1188,7 +1197,7 @@ function CartPage() {
   const removeItem = async (id) => {
     setBusyItem(id);
     try {
-      setCart(await api(`/carrito/items/${id}`, { method: 'DELETE' }));
+      await removeCartItem(id);
       notify('Producto quitado del carrito.');
     } catch (error) {
       notify(error.message, 'danger');
