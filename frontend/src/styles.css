@@ -434,7 +434,7 @@ a { text-decoration: none; }
 .footer-main > div:not(.footer-brand) p + p { margin-top: 5px; }
 .footer-main a { display: inline-block; margin-top: 8px; color: #3375bd; font-size: 10px; }
 .footer-bottom { padding: 13px 0; border-top: 1px solid #edf0f3; color: #929ca9; font-size: 9px; }
-.toast-note { position: fixed; right: 24px; bottom: 22px; z-index: 100; display: flex; max-width: min(440px, calc(100vw - 32px)); align-items: center; padding: 13px 15px; border: 1px solid #d8e6db; border-radius: 10px; background: white; box-shadow: 0 12px 35px rgba(31, 45, 61, .15); color: #3c4b5e; font-size: 11px; animation: toast-in .18s ease-out; }
+.toast-note { position: fixed; top: 22px; right: 24px; z-index: 100; display: flex; max-width: min(440px, calc(100vw - 32px)); align-items: center; padding: 13px 15px; border: 1px solid #d8e6db; border-radius: 10px; background: white; box-shadow: 0 12px 35px rgba(31, 45, 61, .15); color: #3c4b5e; font-size: 11px; animation: toast-in .18s ease-out; }
 .toast-note > i { color: #2c966c; font-size: 15px; }
 .toast-note .btn-close { width: 8px; height: 8px; font-size: 8px; }
 .toast-danger { border-color: #f0d7d4; }.toast-danger > i { color: #c6544c; }
@@ -457,6 +457,7 @@ a { text-decoration: none; }
   .vendor-ranking-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
+  .toast-note { top: max(10px, env(safe-area-inset-top)); right: 10px; }
   .floating-cart { right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); left: 10px; width: auto; }
   .floating-cart-toggle { min-height: 60px; padding: 8px 11px; }
   .floating-cart-panel { max-height: 62vh; }
