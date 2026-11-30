@@ -3,8 +3,6 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth, useCart } from './contexts';
 import { formatPrice } from './api';
 
-const FRONTEND_PUBLIC_URL = 'https://e-commerce-corralon-frontend.onrender.com';
-
 export function Loading({ label = 'Cargando...' }) {
   return <div className="loading-state"><span className="spinner-border spinner-border-sm text-primary" /> {label}</div>;
 }
@@ -107,8 +105,9 @@ export function WhatsAppContactButton({ product, source, compact = false }) {
   const phone = String(product.telefonoVendedor || '').replace(/\D/g, '');
   if (!product.publicadoPorVendedor || !phone) return null;
 
-  const pageUrl = new URL(`/producto/${product.idProducto}`, FRONTEND_PUBLIC_URL).toString();
-  const message = `Hola, vi el producto "${product.nombre}" en ${source} de Corralón Central. Quisiera consultar disponibilidad y detalles. Lo vi aquí: ${pageUrl}`;
+  const pageUrl = new URL(`/producto/${product.idProducto}`, window.location.origin).toString();
+  const description = product.descripcion?.trim() || 'No hay una descripción disponible.';
+  const message = `Hola, vi el producto "${product.nombre}" en ${source} de Corralón Central.\nDescripción: ${description}\nEnlace al producto: ${pageUrl}\nQuisiera consultar disponibilidad y detalles.`;
   const label = compact ? 'Consultar' : 'Consultar al vendedor';
 
   return (
