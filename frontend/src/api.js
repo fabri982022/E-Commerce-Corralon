@@ -1,4 +1,7 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+const DEFAULT_API_BASE_URL = import.meta.env.PROD
+  ? 'https://e-commerce-corralon.onrender.com/api'
+  : '/api';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, '');
 
 export class ApiError extends Error {
   constructor(message, status, requestId = null) {
@@ -44,13 +47,16 @@ export async function api(path, options = {}) {
       ? data.mensaje || data.message || 'Ocurrió un error al procesar la solicitud.'
       : data || 'Ocurrió un error al procesar la solicitud.';
     const requestId = response.headers.get('X-Request-ID');
-    console.error('[api] Solicitud fallida', {
-      method,
-      path,
-      status: response.status,
-      requestId,
-      message,
-    });
+    const expectedAnonymousCheck = response.status === 401 && path === '/usuarios/me';
+    if (!expectedAnonymousCheck) {
+      console.error('[api] Solicitud fallida', {
+        method,
+        path,
+        status: response.status,
+        requestId,
+        message,
+      });
+    }
     throw new ApiError(message, response.status, requestId);
   }
 

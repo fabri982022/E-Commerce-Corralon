@@ -130,7 +130,9 @@ npm install
 npm run dev
 ```
 
-Vite queda disponible en `http://localhost:5173` y reenvía `/api` al backend. Para otro host, definí `VITE_BACKEND_URL` antes de iniciar Vite. La compilación de producción usa `VITE_API_BASE_URL` (por defecto `/api`); el contenedor Nginx ya reenvía ese prefijo al servicio `backend`.
+Vite queda disponible en `http://localhost:5173` y reenvía `/api` al backend. Para otro host, definí `VITE_BACKEND_URL` antes de iniciar Vite. El frontend y el backend leen las variables del `.env` central en la raíz; `VITE_API_BASE_URL` suele ser `/api` y `VITE_GOOGLE_CLIENT_ID` debe coincidir con `GOOGLE_CLIENT_ID`. En producción, configurá `VITE_GOOGLE_CLIENT_ID` en el entorno de compilación del frontend y `GOOGLE_CLIENT_ID` en el backend.
+
+Para evitar el error «The given origin is not allowed for the given client ID», agregá el origen exacto del frontend (por ejemplo, `http://localhost:5173` o el dominio publicado) a **Orígenes autorizados de JavaScript** del cliente OAuth de tipo aplicación web en Google Cloud Console. No incluyas una ruta después del dominio.
 
 Docker Compose también levanta el frontend junto con la base de datos y el backend; no hace falta activar perfiles. Antes del primer inicio, completá en `.env` la clave JWT y las cuatro contraseñas iniciales. Las cuentas son `admin1@corralon.local`, `admin2@corralon.local`, `cliente1@corralon.local` y `cliente2@corralon.local`; consultá sus contraseñas en las variables `SEED_*_PASSWORD` de tu `.env` local. Las contraseñas deben ser distintas, tener entre 8 y 72 bytes y no se guardan en el repositorio:
 

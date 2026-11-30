@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { GoogleLogin } from '@react-oauth/google';
 import { api, formatPrice } from './api';
 import { useAuth, useCart, useNotify } from './contexts';
 import {
@@ -878,28 +879,53 @@ function AuthPage() {
   if (user) return <Navigate to={user.rol === 'ADMIN' ? '/admin' : user.rol === 'VENDEDOR' ? '/vendedor' : '/'} replace />;
 
   const onChange = (event) => setForm({ ...form, [event.target.name]: event.target.value });
+  const completeLogin = async (profile) => {
+    const pending = location.state?.pendingProduct;
+    if (pending && profile.rol === 'CLIENTE') {
+      const updatedCart = await api('/carrito/items', {
+        method: 'POST',
+        body: JSON.stringify({ idProducto: pending.idProducto, cantidad: location.state?.quantity || 1 }),
+      });
+      setUser(profile);
+      setCart(updatedCart);
+      notify('Producto agregado al carrito.');
+      return navigate('/carrito', { replace: true });
+    }
+    setUser(profile);
+    const target = location.state?.returnTo;
+    navigate(profile.rol === 'ADMIN' ? '/admin' : profile.rol === 'VENDEDOR' ? '/vendedor' : target?.pathname || '/', { replace: true });
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     setSubmitting(true);
     setError('');
     try {
       const profile = await api('/auth/login', { method: 'POST', body: JSON.stringify(form) });
-      const pending = location.state?.pendingProduct;
-      if (pending && profile.rol === 'CLIENTE') {
-        const updatedCart = await api('/carrito/items', {
-          method: 'POST',
-          body: JSON.stringify({ idProducto: pending.idProducto, cantidad: location.state?.quantity || 1 }),
-        });
-        setUser(profile);
-        setCart(updatedCart);
-        notify('Producto agregado al carrito.');
-        return navigate('/carrito', { replace: true });
-      }
-      setUser(profile);
-      const target = location.state?.returnTo;
-      navigate(profile.rol === 'ADMIN' ? '/admin' : profile.rol === 'VENDEDOR' ? '/vendedor' : target?.pathname || '/', { replace: true });
+      await completeLogin(profile);
     } catch (requestError) {
       setError(requestError.status === 401 ? 'Correo o contraseña incorrectos.' : requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const submitGoogle = async (credentialResponse) => {
+    if (!credentialResponse.credential) {
+      setError('Google no devolvió una credencial válida. Intentá nuevamente.');
+      return;
+    }
+
+    setSubmitting(true);
+    setError('');
+    try {
+      const profile = await api('/auth/google', {
+        method: 'POST',
+        body: JSON.stringify({ credential: credentialResponse.credential }),
+      });
+      await completeLogin(profile);
+    } catch (requestError) {
+      setError(requestError.message);
     } finally {
       setSubmitting(false);
     }
@@ -919,6 +945,19 @@ function AuthPage() {
           <div className="input-icon"><i className="bi bi-lock" /><input id="password" name="password" type="password" className="form-control" autoComplete="current-password" required value={form.password} onChange={onChange} placeholder="Tu contraseña" /></div>
           <button className="btn btn-primary btn-lg w-100" disabled={submitting}>{submitting ? 'Ingresando...' : 'Ingresar'} {!submitting && <i className="bi bi-arrow-right ms-2" />}</button>
         </form>
+        {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+          <div className="google-login">
+            <GoogleLogin
+              onSuccess={submitGoogle}
+              onError={() => setError('No se pudo completar el inicio de sesión con Google. Intentá nuevamente.')}
+              text="continue_with"
+              shape="rectangular"
+              width="320"
+              locale="es"
+              useOneTap={false}
+            />
+          </div>
+        )}
         <div className="auth-switch">¿Todavía no tenés cuenta? <Link to="/registro" state={location.state}>Crear cuenta</Link></div>
         <div className="auth-switch">¿Querés vender? <Link to="/registro-vendedor">Solicitá tu cuenta vendedora</Link></div>
         <div className="auth-secure"><i className="bi bi-shield-lock me-1" />Tu información está protegida</div>
@@ -931,11 +970,49 @@ function RegisterPage() {
   const [form, setForm] = useState({ nombre: '', apellido: '', email: '', password: '', telefono: '', direccion: '' });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const { setUser } = useAuth();
+  const { setCart } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
   const notify = useNotify();
 
   const onChange = (event) => setForm({ ...form, [event.target.name]: event.target.value });
+  const submitGoogle = async (credentialResponse) => {
+    if (!credentialResponse.credential) {
+      setError('Google no devolvió una credencial válida. Intentá nuevamente.');
+      return;
+    }
+
+    setSubmitting(true);
+    setError('');
+    try {
+      const profile = await api('/auth/google', {
+        method: 'POST',
+        body: JSON.stringify({ credential: credentialResponse.credential }),
+      });
+      const pending = location.state?.pendingProduct;
+      if (pending && profile.rol === 'CLIENTE') {
+        const updatedCart = await api('/carrito/items', {
+          method: 'POST',
+          body: JSON.stringify({ idProducto: pending.idProducto, cantidad: location.state?.quantity || 1 }),
+        });
+        setUser(profile);
+        setCart(updatedCart);
+        notify('Producto agregado al carrito.');
+        return navigate('/carrito', { replace: true });
+      }
+
+      setUser(profile);
+      notify('Tu cuenta ya está lista. Ingresá para empezar a comprar.');
+      const target = location.state?.returnTo;
+      navigate(profile.rol === 'ADMIN' ? '/admin' : profile.rol === 'VENDEDOR' ? '/vendedor' : target?.pathname || '/', { replace: true });
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     setSubmitting(true);
@@ -965,6 +1042,19 @@ function RegisterPage() {
           <label htmlFor="direccion">Dirección de entrega <span className="optional">(opcional)</span></label><input id="direccion" name="direccion" className="form-control" maxLength={255} value={form.direccion} onChange={onChange} />
           <button className="btn btn-primary btn-lg w-100 mt-2" disabled={submitting}>{submitting ? 'Creando cuenta...' : 'Crear cuenta'}</button>
         </form>
+        {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+          <div className="google-login">
+            <GoogleLogin
+              onSuccess={submitGoogle}
+              onError={() => setError('No se pudo completar el registro con Google. Intentá nuevamente.')}
+              text="signup_with"
+              shape="rectangular"
+              width="320"
+              locale="es"
+              useOneTap={false}
+            />
+          </div>
+        )}
         <div className="auth-switch">¿Ya tenés cuenta? <Link to="/ingresar" state={location.state}>Ingresar</Link></div>
         <div className="auth-switch">¿Querés vender en la plataforma? <Link to="/registro-vendedor">Solicitá una cuenta vendedora</Link></div>
       </div>
@@ -974,11 +1064,36 @@ function RegisterPage() {
 
 function VendorRegisterPage() {
   const [form, setForm] = useState({ nombre: '', apellido: '', email: '', password: '', telefono: '', direccion: '' });
+  const [googleCredential, setGoogleCredential] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
   const onChange = (event) => setForm({ ...form, [event.target.name]: event.target.value });
+  const submitGoogle = async (event) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      await api('/auth/registro-vendedor/google', {
+        method: 'POST',
+        body: JSON.stringify({
+          credential: googleCredential,
+          telefono: form.telefono,
+          direccion: form.direccion,
+        }),
+      });
+      navigate('/ingresar', {
+        replace: true,
+        state: { notice: 'Tu solicitud fue enviada y está esperando la aprobación de un administrador. Podrás ingresar cuando la aprueben.' },
+      });
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     setSubmitting(true);
@@ -1003,14 +1118,40 @@ function VendorRegisterPage() {
         <h1>Vendé en Corralón Central</h1>
         <p>Creá tu solicitud de vendedor. La cuenta se habilita cuando un administrador la apruebe.</p>
         <ErrorBanner message={error} />
-        <form onSubmit={submit} className="auth-form">
-          <div className="form-row"><div><label htmlFor="seller-nombre">Nombre</label><input id="seller-nombre" name="nombre" className="form-control" required maxLength={50} value={form.nombre} onChange={onChange} /></div><div><label htmlFor="seller-apellido">Apellido</label><input id="seller-apellido" name="apellido" className="form-control" required maxLength={50} value={form.apellido} onChange={onChange} /></div></div>
-          <label htmlFor="seller-email">Correo electrónico</label><input id="seller-email" type="email" name="email" className="form-control" autoComplete="email" required maxLength={50} value={form.email} onChange={onChange} />
-          <label htmlFor="seller-password">Contraseña</label><input id="seller-password" type="password" name="password" className="form-control" autoComplete="new-password" minLength={8} maxLength={72} required value={form.password} onChange={onChange} />
+        {!googleCredential && import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+          <div className="google-login">
+            <GoogleLogin
+              onSuccess={(response) => {
+                if (!response.credential) {
+                  setError('Google no devolvió una credencial válida. Intentá nuevamente.');
+                  return;
+                }
+                setError('');
+                setGoogleCredential(response.credential);
+              }}
+              onError={() => setError('No se pudo completar el registro con Google. Intentá nuevamente.')}
+              text="signup_with"
+              shape="rectangular"
+              width="320"
+              locale="es"
+              useOneTap={false}
+            />
+          </div>
+        )}
+        {googleCredential && <p>Usaremos tu nombre y correo de Google. Completá los datos de contacto para enviar la solicitud.</p>}
+        <form onSubmit={googleCredential ? submitGoogle : submit} className="auth-form">
+          {!googleCredential && (
+            <>
+              <div className="form-row"><div><label htmlFor="seller-nombre">Nombre</label><input id="seller-nombre" name="nombre" className="form-control" required maxLength={50} value={form.nombre} onChange={onChange} /></div><div><label htmlFor="seller-apellido">Apellido</label><input id="seller-apellido" name="apellido" className="form-control" required maxLength={50} value={form.apellido} onChange={onChange} /></div></div>
+              <label htmlFor="seller-email">Correo electrónico</label><input id="seller-email" type="email" name="email" className="form-control" autoComplete="email" required maxLength={50} value={form.email} onChange={onChange} />
+              <label htmlFor="seller-password">Contraseña</label><input id="seller-password" type="password" name="password" className="form-control" autoComplete="new-password" minLength={8} maxLength={72} required value={form.password} onChange={onChange} />
+            </>
+          )}
           <label htmlFor="seller-telefono">Celular para WhatsApp</label><input id="seller-telefono" name="telefono" type="tel" className="form-control" autoComplete="tel" placeholder="+54 9 11 1234-5678" pattern="\+?[0-9 ()-]{8,20}" title="Ingresá entre 8 y 15 dígitos; podés incluir el prefijo internacional." maxLength={20} required value={form.telefono} onChange={onChange} /><div className="seller-category-help">Incluí el código de país para que puedan contactarte por WhatsApp.</div>
-          <label htmlFor="seller-direccion">Dirección <span className="optional">(opcional)</span></label><input id="seller-direccion" name="direccion" className="form-control" maxLength={255} value={form.direccion} onChange={onChange} />
+          <label htmlFor="seller-direccion">Dirección{googleCredential && <span className="text-danger"> *</span>}{!googleCredential && <span className="optional"> (opcional)</span>}</label><input id="seller-direccion" name="direccion" className="form-control" maxLength={255} required={Boolean(googleCredential)} value={form.direccion} onChange={onChange} />
           <button className="btn btn-primary btn-lg w-100 mt-2" disabled={submitting}>{submitting ? 'Enviando solicitud...' : 'Solicitar cuenta vendedora'}</button>
         </form>
+        {googleCredential && <button type="button" className="btn btn-link w-100 mt-2" onClick={() => setGoogleCredential('')}>Usar otro método de registro</button>}
         <div className="auth-switch">¿Ya tenés una cuenta? <Link to="/ingresar">Ingresar</Link></div>
         <div className="auth-switch">¿Querés comprar? <Link to="/registro">Crear cuenta de cliente</Link></div>
       </div>

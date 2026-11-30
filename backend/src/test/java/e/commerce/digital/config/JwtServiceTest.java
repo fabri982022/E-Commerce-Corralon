@@ -71,6 +71,17 @@ class JwtServiceTest {
     }
 
     @Test
+    void secureCookieAllowsCrossOriginRenderFrontend() {
+        ReflectionTestUtils.setField(jwtService, "secureCookie", true);
+
+        String cookie = jwtService.authenticationCookie("jwt").toString();
+        String expiredCookie = jwtService.expiredCookie().toString();
+
+        assertThat(cookie).contains("Secure", "SameSite=None");
+        assertThat(expiredCookie).contains("Secure", "SameSite=None", "Max-Age=0");
+    }
+
+    @Test
     void rejectsMalformedAndEmptyTokens() {
         assertThatThrownBy(() -> jwtService.validateToken(null))
                 .isInstanceOf(JwtService.InvalidJwtException.class);

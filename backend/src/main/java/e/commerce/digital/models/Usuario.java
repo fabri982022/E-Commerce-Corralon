@@ -32,6 +32,9 @@ public abstract class Usuario {
     @Column(nullable = false, unique = true, length = 50)
     private String email;
 
+    @Column(name = "google_sub", unique = true, length = 255)
+    private String googleSub;
+
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 

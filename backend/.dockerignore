@@ -8,6 +8,7 @@ target/
 # Secretos: nunca deben quedar dentro de la imagen
 .env
 .env.*
+client_secret*
 
 # No hace falta en la imagen
 compose.yaml
