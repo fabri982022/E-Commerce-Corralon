@@ -1,12 +1,12 @@
 # API & Service Communication Contracts
 
-La API publica 62 endpoints REST para autenticación, catálogo, perfil, carrito, compras, vendedores y administración. La comunicación navegador-servidor es síncrona por HTTP/JSON y el frontend utiliza Nginx para enviar `/api` al backend.
+La API publica endpoints REST para autenticación, catálogo, perfil, carrito, compras, vendedores y administración. La comunicación navegador-servidor es síncrona por HTTP/JSON. En Docker Compose, Nginx reenvía `/api` al backend; en Render, el frontend estático usa la URL pública indicada por `VITE_API_BASE_URL`.
 
 ## Service Catalog
 
 | Servicio | Puerto | Categoría | Propósito |
 |---|---:|---|---|
-| `frontend` | 3000 (host), 80 (container) | API Layer / UI | Aplicación React; Nginx sirve la SPA y hace reverse proxy de `/api` al backend. |
+| `frontend` | 3000 (host), 80 (container) | API Layer / UI | Aplicación React; Nginx hace reverse proxy local con Compose y Render publica la SPA como sitio estático. |
 | `backend` (`digital`) | 8080 | API Layer / Business | API REST Spring Boot para autenticación y operaciones del negocio. |
 | `mysql` | 3308 (host), 3306 (container) | Infrastructure | Persistencia relacional MySQL. |
 | `adminer` | 8081 (host), 8080 (container) | Infrastructure | Interfaz web opcional para inspeccionar MySQL. |
@@ -25,6 +25,8 @@ Los parámetros de paginación siguen `page` (base cero), `size` y `sort` con la
 |---|---|---|---|---|---|
 | AuthController | POST | `/api/auth/registro` | Público | Body `RegistroRequest` | `UsuarioResponse`, 201 |
 | AuthController | POST | `/api/auth/registro-vendedor` | Público | Body `RegistroVendedorRequest` | `UsuarioResponse` inactivo, 201 |
+| AuthController | POST | `/api/auth/google` | Público | Body `GoogleLoginRequest` con credencial ID de Google | `UsuarioResponse`, 200; instala cookie JWT |
+| AuthController | POST | `/api/auth/registro-vendedor/google` | Público | Body `RegistroVendedorGoogleRequest` con credencial, teléfono y dirección | `UsuarioResponse` vendedor inactivo, 201 |
 | AuthController | POST | `/api/auth/login` | Público | Body `LoginRequest` | `UsuarioResponse`, 200; instala cookie JWT |
 | AuthController | POST | `/api/auth/logout` | Público | Sin body | Sin body, 204; expira cookie JWT |
 | CatalogoController | GET | `/api/categorias` | Público | Sin parámetros | `List<CategoriaResponse>` |
@@ -86,6 +88,10 @@ Los parámetros de paginación siguen `page` (base cero), `size` y `sort` con la
 | AdminComprobanteController | GET | `/api/admin/comprobantes` | ADMIN | Query `page`, `size`, `sort` | `PageResponse<ComprobanteResponse>` |
 | AdminComprobanteController | GET | `/api/admin/comprobantes/{idComprobante}` | ADMIN | Path `idComprobante` | `ComprobanteResponse` |
 
+## Integraciones de interfaz
+
+El botón de consulta por WhatsApp se muestra para publicaciones de vendedores con teléfono configurado. No llama a un endpoint propio: abre `https://wa.me/{telefono}` con un texto URL-encoded que contiene el nombre y la descripción del producto (con aviso alternativo si falta), el origen de consulta, una pregunta por disponibilidad/detalles y el enlace a `/producto/{idProducto}`. La URL de la ficha se forma desde `window.location.origin`, por lo que usa el dominio actual de la tienda; el frontend publicado está en `https://e-commerce-corralon-fontend.onrender.com`.
+
 ## Request Bodies
 
 Los siguientes ejemplos son JSON (`Content-Type: application/json`). Los campos opcionales pueden omitirse o enviarse como `null`; los requeridos se validan en el backend. No se envían precios ni líneas de pedido al confirmar una compra: el servidor los obtiene del carrito y del catálogo.
@@ -118,7 +124,19 @@ Para iniciar sesión, usar `POST /api/auth/login` con el email y la contraseña 
 }
 ```
 
-`POST /api/auth/registro-vendedor` — `RegistroVendedorRequest` tiene los mismos datos de contacto y credenciales, pero crea un usuario `VENDEDOR` inactivo:
+El registro crea un cliente activo con un carrito vacío. El email se normaliza (sin espacios y en minúsculas) y debe ser único. Nombre, apellido, email y contraseña son obligatorios; la contraseña admite de 8 a 72 caracteres. Teléfono y dirección son opcionales en el alta de cliente. Un email ya registrado se rechaza con conflicto (`409`); el registro manual no inicia sesión automáticamente.
+
+`POST /api/auth/google` — `GoogleLoginRequest`:
+
+```json
+{
+  "credential": "<Google ID token>"
+}
+```
+
+El backend verifica la credencial contra `GOOGLE_CLIENT_ID` y exige email verificado y datos básicos válidos. Si el `sub` ya pertenece a un usuario activo, inicia sesión y establece la cookie JWT; si es una identidad nueva y el email no existe, registra un cliente activo con carrito y también inicia sesión. Una identidad Google desactivada no puede iniciar sesión. No se vincula automáticamente Google a una cuenta existente solo porque coincida el email.
+
+`POST /api/auth/registro-vendedor` — `RegistroVendedorRequest` recibe datos de contacto y credenciales, pero crea un usuario `VENDEDOR` inactivo:
 
 ```json
 {
@@ -131,7 +149,19 @@ Para iniciar sesión, usar `POST /api/auth/login` con el email y la contraseña 
 }
 ```
 
-Un administrador lo habilita mediante `PATCH /api/admin/usuarios/{idUsuario}/estado` con `{"activo":true}`. El vendedor usa el mismo `POST /api/auth/login` que los clientes.
+El teléfono es obligatorio y debe incluir entre 8 y 15 dígitos; la dirección es opcional. Para el alta con Google se usa `POST /api/auth/registro-vendedor/google`:
+
+```json
+{
+  "credential": "<Google ID token>",
+  "telefono": "+54 9 11 1234-5678",
+  "direccion": "San Miguel de Tucumán"
+}
+```
+
+Nombre, apellido y email provienen de la identidad Google verificada. Teléfono y dirección son obligatorios para esta variante. El endpoint crea una solicitud inactiva y no establece cookie de sesión; el vendedor podrá iniciar sesión después de su aprobación. Un email o una identidad Google ya registrados se rechazan para evitar duplicados o cambios de rol automáticos.
+
+Un administrador revisa las solicitudes mediante `GET /api/admin/usuarios?rol=VENDEDOR` y habilita o deshabilita una cuenta con `PATCH /api/admin/usuarios/{idUsuario}/estado` y `{"activo":true}` o `{"activo":false}`. El endpoint de estado requiere rol `ADMIN` y un administrador no puede desactivar su propia cuenta. Los vendedores aprobados usan `POST /api/auth/login` o `POST /api/auth/google`.
 
 `POST /api/vendedor/productos` — `ProductoVendedorRequest` no acepta estado activo. El producto queda pendiente de revisión y solo un administrador puede activarlo con `PATCH /api/admin/productos/{idProducto}/activar`:
 
@@ -156,7 +186,7 @@ Un administrador lo habilita mediante `PATCH /api/admin/usuarios/{idUsuario}/est
 }
 ```
 
-El login establece la cookie `AUTH_TOKEN` (JWT, `HttpOnly`, `SameSite=Lax`). En el navegador se envía automáticamente en las siguientes solicitudes del mismo origen. `POST /api/auth/logout` elimina esa cookie.
+El login establece la cookie `AUTH_TOKEN` (JWT, `HttpOnly`). En desarrollo HTTP usa `SameSite=Lax`; con `AUTH_COOKIE_SECURE=true` en producción usa `SameSite=None; Secure` para admitir frontend y backend en orígenes distintos. El navegador la envía con credenciales en las siguientes solicitudes. `POST /api/auth/logout` elimina esa cookie.
 
 `PUT /api/usuarios/me` — `UsuarioUpdateRequest`:
 
@@ -322,14 +352,14 @@ Los valores definidos para `EstadoPago` son `PENDIENTE`, `APROBADO`, `RECHAZADO`
 | Servicio | Endpoint | Métricas personalizadas |
 |---|---|---|
 | Backend | No se encontró configuración de Spring Actuator ni endpoints de health/info/metrics. | No se encontraron métricas personalizadas ni exportador Prometheus. |
-| Frontend | Nginx sirve la SPA y proxifica `/api`; no se configuró endpoint de métricas o estado. | No configuradas. |
+| Frontend | Nginx sirve la SPA y proxifica `/api` en Compose; Render sirve la SPA como sitio estático. No se configuró endpoint de métricas o estado. | No configuradas. |
 | Adminer | UI disponible en `/` sobre el puerto host 8081. | No configuradas. |
 
 La API agrega el encabezado `X-Request-ID` a cada respuesta y lo incluye en logs correlacionados de filtros, controladores y servicios. El navegador registra los errores HTTP con método, ruta, status y `X-Request-ID`; nunca registra cookies, tokens ni cuerpos de solicitud. Para seguir el detalle del backend use `docker compose logs -f backend`.
 
 ## DTOs & Contracts
 
-Los request y response DTO son records Java inmutables serializados como JSON por Spring/Jackson. Los requests principales son `RegistroRequest`, `LoginRequest`, `UsuarioUpdateRequest`, `UsuarioAdminRequest`, `UsuarioEstadoRequest`, `CategoriaRequest`, `SubcategoriaRequest`, `ProductoRequest`, `ProductoFiltroRequest`, `CarritoItemRequest`, `CarritoItemCantidadRequest`, `PedidoRequest`, `PedidoFiltroRequest`, `CambioEstadoPedidoRequest`, `PagoRequest` y `CambioEstadoPagoRequest`.
+Los request y response DTO son records Java inmutables serializados como JSON por Spring/Jackson. Los requests principales son `RegistroRequest`, `RegistroVendedorRequest`, `GoogleLoginRequest`, `RegistroVendedorGoogleRequest`, `LoginRequest`, `UsuarioUpdateRequest`, `UsuarioAdminRequest`, `UsuarioEstadoRequest`, `CategoriaRequest`, `SubcategoriaRequest`, `ProductoRequest`, `ProductoFiltroRequest`, `CarritoItemRequest`, `CarritoItemCantidadRequest`, `PedidoRequest`, `PedidoFiltroRequest`, `CambioEstadoPedidoRequest`, `PagoRequest` y `CambioEstadoPagoRequest`.
 
 Las respuestas principales son `UsuarioResponse`, `AuthResponse`, `CategoriaResponse`, `SubcategoriaResponse`, `ProductoResponse`, `CarritoResponse`, `CarritoItemResponse`, `PedidoResponse`, `PedidoResumenResponse`, `DetallePedidoResponse`, `PagoResponse`, `ComprobanteResponse`, `ImagenResponse`, `ErrorResponse` y `PageResponse<T>`. `PageResponse<T>` envuelve resultados paginados; no existe un DTO de agregación de gateway. Las entidades de negocio no son el contrato público de request.
 
@@ -339,7 +369,8 @@ No se encontró especificación OpenAPI/Swagger, esquema GraphQL ni contrato pro
 
 ## Communication Patterns
 
-- Navegador → Nginx → backend: REST síncrono; Nginx reenvía `/api` a `backend:8080`. El frontend y API comparten origen en Docker.
+- Navegador → Nginx → backend en Docker Compose: REST síncrono; Nginx reenvía `/api` a `backend:8080` y ambos comparten origen.
+- Navegador → frontend estático y backend en Render: el frontend usa `VITE_API_BASE_URL` para llamar al backend; `CORS_ALLOWED_ORIGINS` debe incluir el origen exacto del frontend y las solicitudes con cookie requieren credenciales habilitadas.
 - Controladores → servicios → repositorios: llamadas directas síncronas dentro del backend; el acceso persistente es MySQL mediante JPA.
 - El servicio de imágenes se comunica con Cloudinary para subir y borrar recursos. No se identificaron colas ni procesamiento asíncrono de negocio.
 - Spring Cloud Gateway aparece como dependencia Maven, pero no se encontraron rutas configuradas en la aplicación. La función de proxy desplegada corresponde a Nginx.
@@ -351,7 +382,7 @@ No se encontró especificación OpenAPI/Swagger, esquema GraphQL ni contrato pro
 
 | Servicio | Web | Acceso a datos | Discovery | Gateway | Actuator | Cache | Métricas |
 |---|---|---|---|---|---|---|---|
-| `frontend` | React + Nginx | — | — | Reverse proxy `/api` | — | — | — |
+| `frontend` | React + Nginx en Compose; Static Site en Render | — | — | Reverse proxy `/api` en Compose | — | — | — |
 | `backend` | Spring MVC / REST | Spring Data JPA + MySQL | Ninguno identificado | No hay rutas de Spring Cloud Gateway configuradas | No configurado | No identificado | No identificado |
 | `mysql` | — | MySQL 8.4 | DNS de Docker Compose | — | Healthcheck Compose | — | — |
 | `adminer` | UI web Adminer | Conexión a MySQL | DNS de Docker Compose | — | — | — | — |

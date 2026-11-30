@@ -15,8 +15,11 @@ La aplicación cuenta con una experiencia de compra de punta a punta y una API c
 - La tienda React permite buscar productos, explorar categorías, registrarse, iniciar sesión, gestionar el carrito y confirmar pedidos.
 - La búsqueda está integrada junto al catálogo y al borrarla vuelve a consultarse el catálogo sin filtro de texto.
 - La autenticación utiliza JWT firmado con HS256, transportado en una cookie `HttpOnly`; las APIs validan los roles en el servidor y las contraseñas no se persisten en `localStorage`.
-- Clientes y vendedores tienen formularios de alta separados, pero utilizan el mismo login con email y contraseña.
-- Las solicitudes de cuenta vendedora requieren aprobación administrativa; las publicaciones quedan pendientes hasta que un administrador las apruebe.
+- Los clientes pueden crear una cuenta con email y contraseña o registrarse/iniciar sesión con Google.
+- Los vendedores pueden solicitar el alta con email y contraseña o con Google; el alta con Google solicita celular y dirección antes de enviar la solicitud.
+- Las cuentas vendedoras quedan inactivas hasta su aprobación administrativa; las publicaciones de productos tienen una revisión independiente.
+- Los registros normalizan el email, validan los datos obligatorios y rechazan emails ya registrados; una cuenta existente no se vincula automáticamente a Google solo por coincidir el email.
+- Las consultas por WhatsApp incluyen nombre y descripción del producto, disponibilidad y un enlace directo a su ficha.
 - Los perfiles de clientes y vendedores permiten actualizar datos y foto; los perfiles públicos de vendedores muestran productos y reputación.
 - El ranking público ordena vendedores por promedio de calificaciones y usa la cantidad de opiniones como desempate.
 - Los perfiles privados muestran vendedores o clientes recurrentes a partir de dos pedidos no cancelados, sin exponer correos de clientes a vendedores.
@@ -134,6 +137,8 @@ Vite queda disponible en `http://localhost:5173` y reenvía `/api` al backend. P
 
 Para evitar el error «The given origin is not allowed for the given client ID», agregá el origen exacto del frontend (por ejemplo, `http://localhost:5173` o el dominio publicado) a **Orígenes autorizados de JavaScript** del cliente OAuth de tipo aplicación web en Google Cloud Console. No incluyas una ruta después del dominio.
 
+En Render, publicá el frontend como **Static Site**. Configurá `VITE_API_BASE_URL` con la URL pública del backend terminada en `/api` y `CORS_ALLOWED_ORIGINS` en el backend con el origen exacto del sitio estático. Para los dominios actuales: `https://e-commerce-corralon.onrender.com/api` y `https://e-commerce-corralon-fontend.onrender.com`, respectivamente. Cambios en variables `VITE_*` requieren una nueva compilación del sitio.
+
 Docker Compose también levanta el frontend junto con la base de datos y el backend; no hace falta activar perfiles. Antes del primer inicio, completá en `.env` la clave JWT y las cuatro contraseñas iniciales. Las cuentas son `admin1@corralon.local`, `admin2@corralon.local`, `cliente1@corralon.local` y `cliente2@corralon.local`; consultá sus contraseñas en las variables `SEED_*_PASSWORD` de tu `.env` local. Las contraseñas deben ser distintas, tener entre 8 y 72 bytes y no se guardan en el repositorio:
 
 ```powershell
@@ -148,17 +153,17 @@ La referencia de endpoints, parámetros y cuerpos JSON está en [API & Service C
 
 ### Usuarios
 
-- Registro de clientes.
-- Solicitud pública de cuenta vendedora, inicialmente inactiva y pendiente de aprobación.
-- Aprobación administrativa de vendedores desde el panel de administración.
+- Registro de clientes con email/contraseña o Google; el registro Google crea un carrito vacío y una sesión de cliente.
+- Solicitud pública de cuenta vendedora con email/contraseña o Google; ambas quedan inicialmente inactivas y pendientes de aprobación.
+- El alta vendedora con Google obtiene nombre y email del token verificado y exige celular y dirección.
+- Rechazo de email duplicado y de vinculación automática de una identidad Google a una cuenta existente.
+- Listado paginado de usuarios con filtro por rol y activación/desactivación administrativa.
 - Creación de usuarios por parte de un administrador.
 - Normalización y validación de emails.
 - Encriptación de contraseñas mediante BCrypt.
 - Consulta y actualización del perfil.
 - Consulta de vendedores recurrentes del cliente y clientes habituales del vendedor.
 - Perfil público del vendedor con productos y reputación.
-- Listado paginado y filtrado por rol.
-- Cambio de estado de usuarios.
 - Actualización y eliminación de la foto del usuario autenticado.
 
 ### Catálogo
@@ -177,6 +182,10 @@ La referencia de endpoints, parámetros y cuerpos JSON está en [API & Service C
 - Actualización y eliminación de imágenes de productos.
 - Publicación de productos por vendedores con asignación de categoría y subcategoría.
 - Revisión administrativa antes de mostrar publicaciones nuevas en el catálogo.
+
+### Consultas por WhatsApp
+
+El botón aparece en productos publicados por vendedores que tienen un celular configurado. El mensaje se completa con el nombre, la descripción (o un aviso si no hay descripción), el origen donde se encontró el producto y una consulta por disponibilidad y detalles. También incluye un enlace directo `/producto/{idProducto}`; el dominio se toma del origen actual de la tienda, por lo que en producción apunta a [https://e-commerce-corralon-fontend.onrender.com](https://e-commerce-corralon-fontend.onrender.com).
 
 ### Carrito
 
@@ -219,6 +228,23 @@ La referencia de endpoints, parámetros y cuerpos JSON está en [API & Service C
 - `502 Bad Gateway`: indisponibilidad del servicio de imágenes.
 
 ## Endpoints REST disponibles actualmente
+
+### Registro y autenticación
+
+```text
+POST /api/auth/registro
+POST /api/auth/registro-vendedor
+POST /api/auth/google
+POST /api/auth/registro-vendedor/google
+POST /api/auth/login
+POST /api/auth/logout
+GET  /api/admin/usuarios?rol=VENDEDOR
+PATCH /api/admin/usuarios/{idUsuario}/estado
+```
+
+`POST /api/auth/google` verifica la credencial de Google en el backend. Si el `sub` ya pertenece a una cuenta activa, inicia sesión; si es nuevo y el email no está registrado, crea un cliente activo con carrito. No vincula automáticamente una cuenta existente por coincidencia de email.
+
+`POST /api/auth/registro-vendedor/google` recibe la credencial, el celular y la dirección. Crea una solicitud `VENDEDOR` inactiva y no inicia sesión hasta que un administrador la apruebe. La aprobación o desactivación se gestiona desde el panel o mediante `PATCH /api/admin/usuarios/{idUsuario}/estado` con `{"activo":true}` o `{"activo":false}`. Un administrador puede revisar las solicitudes filtrando por `rol=VENDEDOR`.
 
 ### Registro y publicaciones de vendedor
 
@@ -367,6 +393,10 @@ Variables disponibles:
 | `JWT_SECRET` | Clave de firma JWT en Base64 (mínimo 32 bytes) | Obligatoria con Docker Compose |
 | `JWT_EXPIRATION_MINUTES` | Duración de cada JWT | `60` |
 | `AUTH_COOKIE_SECURE` | Restringe la cookie a HTTPS | `false` en localhost; `true` en producción |
+| `GOOGLE_CLIENT_ID` | ID de cliente OAuth Web que valida el backend | El mismo ID configurado para el frontend |
+| `VITE_GOOGLE_CLIENT_ID` | ID de cliente OAuth Web compilado en el frontend | Igual a `GOOGLE_CLIENT_ID` |
+| `VITE_API_BASE_URL` | URL base de la API usada por el frontend | `/api` local; URL pública terminada en `/api` en Render |
+| `CORS_ALLOWED_ORIGINS` | Orígenes web autorizados para llamar al backend | Origen exacto del frontend |
 | `SEED_ADMIN1_EMAIL/PASSWORD` | Credenciales de la primera cuenta ADMIN | Definir en `.env` |
 | `SEED_ADMIN2_EMAIL/PASSWORD` | Credenciales de la segunda cuenta ADMIN | Definir en `.env` |
 | `SEED_RESET_ADMIN_PASSWORDS` | Restablece las contraseñas de las cuentas ADMIN iniciales usando el `.env` | `false`; activar solo para un reinicio de recuperación |
