@@ -19,14 +19,21 @@ import e.commerce.digital.repository.UsuarioRepository;
 import e.commerce.digital.util.enumerated.Rol;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.util.Base64;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class UsuarioService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UsuarioRepository usuarioRepository;
     private final UsuarioMapper usuarioMapper;
@@ -57,6 +64,34 @@ public class UsuarioService {
         return usuarioMapper.toResponse(usuarioRepository.save(vendedor));
     }
 
+    @Transactional
+    public UsuarioResponse solicitarAltaVendedorGoogle(
+            String googleSub, String email, String nombre, String apellido,
+            String telefono, String direccion) {
+        validarTelefonoVendedor(telefono);
+        if (direccion == null || direccion.isBlank() || direccion.length() > 255) {
+            throw new OperacionInvalidaException("La dirección del vendedor es obligatoria");
+        }
+
+        String emailNormalizado = normalizar(email);
+        if (usuarioRepository.findByGoogleSub(googleSub).isPresent()
+                || usuarioRepository.existsByEmail(emailNormalizado)) {
+            throw new ConflictoException(
+                    "Ya existe una cuenta con ese correo. Ingresá con tu cuenta existente.");
+        }
+
+        UsuarioVendedor vendedor = new UsuarioVendedor();
+        vendedor.setGoogleSub(googleSub);
+        vendedor.setNombre(nombre);
+        vendedor.setApellido(apellido);
+        vendedor.setEmail(emailNormalizado);
+        vendedor.setPasswordHash(passwordEncoder.encode(generarPasswordAleatoria()));
+        vendedor.setTelefono(telefono);
+        vendedor.setDireccion(direccion.trim());
+        vendedor.setActivo(false);
+        return usuarioMapper.toResponse(usuarioRepository.save(vendedor));
+    }
+
     /** Alta hecha por un administrador: crea el usuario con el rol seleccionado. */
     @Transactional
     public UsuarioResponse crearPorAdmin(UsuarioAdminRequest req) {
@@ -77,6 +112,35 @@ public class UsuarioService {
 
     public UsuarioResponse obtenerPerfil(String email) {
         return usuarioMapper.toResponse(buscarPorEmail(email));
+    }
+
+    @Transactional
+    public UsuarioResponse autenticarGoogle(
+            String googleSub, String email, String nombre, String apellido) {
+        Usuario usuario = usuarioRepository.findByGoogleSub(googleSub).orElse(null);
+        if (usuario != null) {
+            if (!Boolean.TRUE.equals(usuario.getActivo())) {
+                throw new DisabledException("La cuenta está desactivada");
+            }
+            return usuarioMapper.toResponse(usuario);
+        }
+
+        String emailNormalizado = normalizar(email);
+        if (usuarioRepository.existsByEmail(emailNormalizado)) {
+            throw new BadCredentialsException(
+                    "No se pudo iniciar sesión con Google. Ingresá con tu cuenta existente para vincularla.");
+        }
+
+        UsuarioCliente cliente = new UsuarioCliente();
+        cliente.setGoogleSub(googleSub);
+        cliente.setNombre(nombre);
+        cliente.setApellido(apellido);
+        cliente.setEmail(emailNormalizado);
+        cliente.setPasswordHash(passwordEncoder.encode(generarPasswordAleatoria()));
+        cliente.setActivo(true);
+        asignarCarrito(cliente);
+
+        return usuarioMapper.toResponse(usuarioRepository.save(cliente));
     }
 
     @Transactional
@@ -120,6 +184,12 @@ public class UsuarioService {
         Carrito carrito = new Carrito();
         carrito.setUsuario(cliente);
         cliente.setCarrito(carrito);
+    }
+
+    private String generarPasswordAleatoria() {
+        byte[] randomBytes = new byte[32];
+        SECURE_RANDOM.nextBytes(randomBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
     }
 
     private void validarEmailLibre(String email) {

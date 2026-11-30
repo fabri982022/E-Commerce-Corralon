@@ -5,6 +5,10 @@
 # ---------- Etapa 1: compilar ----------
 FROM node:24-alpine AS build
 WORKDIR /app
+ARG VITE_API_BASE_URL=https://e-commerce-corralon.onrender.com/api
+ARG VITE_GOOGLE_CLIENT_ID
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
 COPY package*.json ./
 RUN npm ci
 COPY . .

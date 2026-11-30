@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
@@ -40,7 +41,7 @@ public class JwtService {
     public String createToken(Authentication authentication) {
         Instant now = Instant.now();
         List<String> roles = authentication.getAuthorities().stream()
-                .map(authority -> authority.getAuthority())
+                .map(GrantedAuthority::getAuthority)
                 .filter(authority -> authority.startsWith("ROLE_"))
                 .map(authority -> authority.substring("ROLE_".length()))
                 .filter(ALLOWED_ROLES::contains)
@@ -84,7 +85,7 @@ public class JwtService {
             List<String> roles = claims.getStringListClaim("roles");
             if (!ISSUER.equals(claims.getIssuer())
                     || expiresAt == null
-                    || !expiresAt.after(new Date())
+                    || !expiresAt.toInstant().isAfter(Instant.now())
                     || subject == null
                     || subject.isBlank()
                     || roles == null
@@ -102,7 +103,7 @@ public class JwtService {
         return ResponseCookie.from(COOKIE_NAME, token)
                 .httpOnly(true)
                 .secure(secureCookie)
-                .sameSite("Lax")
+                .sameSite(secureCookie ? "None" : "Lax")
                 .path("/")
                 .maxAge(Duration.ofMinutes(expirationMinutes))
                 .build();
@@ -112,7 +113,7 @@ public class JwtService {
         return ResponseCookie.from(COOKIE_NAME, "")
                 .httpOnly(true)
                 .secure(secureCookie)
-                .sameSite("Lax")
+                .sameSite(secureCookie ? "None" : "Lax")
                 .path("/")
                 .maxAge(Duration.ZERO)
                 .build();

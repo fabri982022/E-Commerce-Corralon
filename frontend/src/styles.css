@@ -230,6 +230,7 @@ a { text-decoration: none; }
 .input-icon { position: relative; }
 .input-icon > i { position: absolute; top: 14px; left: 13px; z-index: 1; color: #8d9aac; font-size: 14px; }
 .input-icon .form-control { padding-left: 38px; }
+.google-login { display: flex; justify-content: center; margin-top: 16px; }
 .auth-switch { margin-top: 22px; color: #778394; font-size: 11px; text-align: center; }
 .auth-switch a { color: var(--blue); font-weight: 700; }
 .auth-secure { margin-top: 25px; color: #9aa4b1; font-size: 9px; text-align: center; }

@@ -28,6 +28,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
@@ -201,6 +203,108 @@ class UsuarioServiceTest {
 
         assertThatThrownBy(() -> service.obtenerPerfil("nadie@mail.com"))
                 .isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    @DisplayName("autenticarGoogle: crea cliente y carrito para un sub nuevo")
+    void autenticarGoogle_creaCliente() {
+        when(usuarioRepository.findByGoogleSub("google-sub")).thenReturn(Optional.empty());
+        when(usuarioRepository.existsByEmail("ana@mail.com")).thenReturn(false);
+        when(passwordEncoder.encode(any(String.class))).thenReturn("hash-aleatorio");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UsuarioResponse response = service.autenticarGoogle(
+                "google-sub", "ANA@mail.com", "Ana", "Pérez");
+
+        ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(captor.capture());
+        UsuarioCliente cliente = (UsuarioCliente) captor.getValue();
+        assertThat(cliente.getGoogleSub()).isEqualTo("google-sub");
+        assertThat(cliente.getEmail()).isEqualTo("ana@mail.com");
+        assertThat(cliente.getPasswordHash()).isEqualTo("hash-aleatorio");
+        assertThat(cliente.getCarrito()).isNotNull();
+        assertThat(cliente.getCarrito().getUsuario()).isSameAs(cliente);
+        assertThat(response.rol()).isEqualTo(Rol.CLIENTE);
+    }
+
+    @Test
+    @DisplayName("autenticarGoogle: rechaza vinculación automática por email")
+    void autenticarGoogle_emailExistente() {
+        when(usuarioRepository.findByGoogleSub("google-sub")).thenReturn(Optional.empty());
+        when(usuarioRepository.existsByEmail("ana@mail.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.autenticarGoogle(
+                "google-sub", "ana@mail.com", "Ana", "Pérez"))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessageContaining("cuenta existente");
+
+        verify(usuarioRepository, never()).save(any());
+        verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    @DisplayName("autenticarGoogle: no inicia sesión con una cuenta Google desactivada")
+    void autenticarGoogle_cuentaDesactivada() {
+        UsuarioCliente cliente = DatosDePrueba.cliente(1L, "ana@mail.com");
+        cliente.setGoogleSub("google-sub");
+        cliente.setActivo(false);
+        when(usuarioRepository.findByGoogleSub("google-sub")).thenReturn(Optional.of(cliente));
+
+        assertThatThrownBy(() -> service.autenticarGoogle(
+                "google-sub", "ana@mail.com", "Ana", "Pérez"))
+                .isInstanceOf(DisabledException.class);
+
+        verify(usuarioRepository, never()).save(any());
+        verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    @DisplayName("solicitarAltaVendedorGoogle: crea solicitud inactiva con los datos verificados de Google")
+    void solicitarAltaVendedorGoogle_ok() {
+        when(usuarioRepository.findByGoogleSub("google-sub")).thenReturn(Optional.empty());
+        when(usuarioRepository.existsByEmail("ana@mail.com")).thenReturn(false);
+        when(passwordEncoder.encode(any(String.class))).thenReturn("hash-aleatorio");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UsuarioResponse response = service.solicitarAltaVendedorGoogle(
+                "google-sub", "ANA@mail.com", "Ana", "Pérez", "+54 9 11 1234-5678", "Calle 123");
+
+        ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(captor.capture());
+        UsuarioVendedor vendedor = (UsuarioVendedor) captor.getValue();
+        assertThat(vendedor.getGoogleSub()).isEqualTo("google-sub");
+        assertThat(vendedor.getEmail()).isEqualTo("ana@mail.com");
+        assertThat(vendedor.getTelefono()).isEqualTo("+54 9 11 1234-5678");
+        assertThat(vendedor.getDireccion()).isEqualTo("Calle 123");
+        assertThat(vendedor.getPasswordHash()).isEqualTo("hash-aleatorio");
+        assertThat(vendedor.getActivo()).isFalse();
+        assertThat(response.rol()).isEqualTo(Rol.VENDEDOR);
+    }
+
+    @Test
+    @DisplayName("solicitarAltaVendedorGoogle: rechaza una identidad ya registrada")
+    void solicitarAltaVendedorGoogle_identidadExistente() {
+        when(usuarioRepository.findByGoogleSub("google-sub"))
+                .thenReturn(Optional.of(DatosDePrueba.cliente(1L, "ana@mail.com")));
+
+        assertThatThrownBy(() -> service.solicitarAltaVendedorGoogle(
+                "google-sub", "ana@mail.com", "Ana", "Pérez", "12345678", "Calle 123"))
+                .isInstanceOf(ConflictoException.class)
+                .hasMessageContaining("cuenta existente");
+
+        verify(usuarioRepository, never()).save(any());
+        verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    @DisplayName("solicitarAltaVendedorGoogle: exige dirección antes de crear la solicitud")
+    void solicitarAltaVendedorGoogle_sinDireccion() {
+        assertThatThrownBy(() -> service.solicitarAltaVendedorGoogle(
+                "google-sub", "ana@mail.com", "Ana", "Pérez", "12345678", " "))
+                .isInstanceOf(OperacionInvalidaException.class)
+                .hasMessageContaining("dirección");
+
+        verifyNoInteractions(usuarioRepository, passwordEncoder);
     }
 
     @Test

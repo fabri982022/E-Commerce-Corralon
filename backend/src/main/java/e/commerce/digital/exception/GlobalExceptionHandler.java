@@ -23,16 +23,26 @@ import java.util.List;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final String REJECTED_REQUEST_LOG = "Request rejected status={} cause={}";
+    private static final String REJECTED_REQUEST_WITH_MESSAGE_LOG =
+            "Request rejected status={} cause={} message={}";
+
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ErrorResponse> autenticacionInvalida(AuthenticationException ex) {
-        log.warn("Request rejected status={} cause={}", HttpStatus.UNAUTHORIZED.value(),
+        log.warn(REJECTED_REQUEST_LOG, HttpStatus.UNAUTHORIZED.value(),
                 ex.getClass().getSimpleName());
         return responder(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos");
     }
 
+    @ExceptionHandler(GoogleIdentityProviderException.class)
+    public ResponseEntity<ErrorResponse> proveedorGoogleNoDisponible(GoogleIdentityProviderException ex) {
+        log.error("No se pudo verificar la identidad con Google", ex);
+        return responder(HttpStatus.BAD_GATEWAY, "El inicio de sesión con Google no está disponible. Intente más tarde");
+    }
+
     @ExceptionHandler(RecursoNoEncontradoException.class)
     public ResponseEntity<ErrorResponse> noEncontrado(RecursoNoEncontradoException ex) {
-        log.warn("Request rejected status={} cause={} message={}", HttpStatus.NOT_FOUND.value(),
+        log.warn(REJECTED_REQUEST_WITH_MESSAGE_LOG, HttpStatus.NOT_FOUND.value(),
                 ex.getClass().getSimpleName(), ex.getMessage());
         return responder(HttpStatus.NOT_FOUND, ex.getMessage());
     }
@@ -40,14 +50,14 @@ public class GlobalExceptionHandler {
     // Incluye StockInsuficiente, ProductoNoDisponible, TransicionInvalida y PagoYaProcesado
     @ExceptionHandler(ConflictoException.class)
     public ResponseEntity<ErrorResponse> conflicto(ConflictoException ex) {
-        log.warn("Request rejected status={} cause={} message={}", HttpStatus.CONFLICT.value(),
+        log.warn(REJECTED_REQUEST_WITH_MESSAGE_LOG, HttpStatus.CONFLICT.value(),
                 ex.getClass().getSimpleName(), ex.getMessage());
         return responder(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler({OperacionInvalidaException.class, ImagenInvalidaException.class})
     public ResponseEntity<ErrorResponse> solicitudInvalida(RuntimeException ex) {
-        log.warn("Request rejected status={} cause={} message={}", HttpStatus.BAD_REQUEST.value(),
+        log.warn(REJECTED_REQUEST_WITH_MESSAGE_LOG, HttpStatus.BAD_REQUEST.value(),
                 ex.getClass().getSimpleName(), ex.getMessage());
         return responder(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
@@ -72,7 +82,7 @@ public class GlobalExceptionHandler {
     // JSON mal formado, tipos incorrectos o un valor de enum inexistente en el cuerpo
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> cuerpoIlegible(HttpMessageNotReadableException ex) {
-        log.warn("Request rejected status={} cause={}", HttpStatus.BAD_REQUEST.value(),
+        log.warn(REJECTED_REQUEST_LOG, HttpStatus.BAD_REQUEST.value(),
                 ex.getClass().getSimpleName());
         return responder(HttpStatus.BAD_REQUEST, "El cuerpo de la solicitud no es válido o está mal formado");
     }
@@ -87,9 +97,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> archivoDemasiadoGrande(MaxUploadSizeExceededException ex) {
-        log.warn("Request rejected status={} cause={}", HttpStatus.PAYLOAD_TOO_LARGE.value(),
+        log.warn(REJECTED_REQUEST_LOG, HttpStatus.CONTENT_TOO_LARGE.value(),
                 ex.getClass().getSimpleName());
-        return responder(HttpStatus.PAYLOAD_TOO_LARGE, "El archivo supera el tamaño máximo permitido (5 MB)");
+        return responder(HttpStatus.CONTENT_TOO_LARGE, "El archivo supera el tamaño máximo permitido (5 MB)");
     }
 
     // Red de seguridad ante duplicados concurrentes (por ejemplo, dos registros simultáneos con el mismo email)

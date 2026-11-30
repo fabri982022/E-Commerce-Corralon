@@ -13,6 +13,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     // Login (Spring Security) y verificación de unicidad del email
     Optional<Usuario> findByEmail(String email);
 
+    Optional<Usuario> findByGoogleSub(String googleSub);
+
     boolean existsByEmail(String email);
 
     boolean existsByEmailIgnoreCase(String email);
