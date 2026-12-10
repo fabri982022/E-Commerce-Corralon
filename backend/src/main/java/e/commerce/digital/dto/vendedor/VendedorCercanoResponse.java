@@ -1,5 +1,7 @@
 package e.commerce.digital.dto.vendedor;
 
+import java.util.List;
+
 public record VendedorCercanoResponse(
         Long idUsuario,
         String nombre,
@@ -8,6 +10,9 @@ public record VendedorCercanoResponse(
         Double reputacionPromedio,
         Long totalCalificaciones,
         Long totalProductos,
-        Double distanciaKm
+        Double distanciaKm,
+        Double latitud,
+        Double longitud,
+        List<String> productos
 ) {
 }

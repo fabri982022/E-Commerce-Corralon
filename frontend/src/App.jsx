@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, use
 import { GoogleLogin } from '@react-oauth/google';
 import { api, formatPrice } from './api';
 import LocationPicker from './LocationPicker';
+import VendorLocationsMap from './VendorLocationsMap';
 import { useAuth, useCart, useNotify } from './contexts';
 import {
   CartRoute, CartSummary, ConstructionLoader, EmptyState, ErrorBanner, FloatingCart, Loading, ProductCard, ProtectedRoute, SectionTitle,
@@ -483,6 +484,7 @@ function RecommendedVendorsPage() {
 
     setLoading(true);
     setError('');
+    setVendors([]);
     api('/vendedores/cercanos', {
       method: 'POST',
       body: JSON.stringify({
@@ -548,9 +550,12 @@ function RecommendedVendorsPage() {
       <ErrorBanner message={locationError} />
       <ErrorBanner message={error} />
       {!origin ? <EmptyState icon="bi-geo-alt" title="Elegí tu ubicación" description="Usá tu ubicación actual o marcá un punto en el mapa para encontrar vendedores cerca." />
-        : loading ? <Loading label="Buscando vendedores cercanos..." /> : vendors.length
-        ? <VendorRankingCards vendors={vendors} />
-        : error ? null : <EmptyState icon="bi-shop" title="No encontramos vendedores en este radio" description="Probá ampliar el radio hasta 10 km o elegir otra ubicación." />}
+        : loading ? <Loading label="Buscando vendedores cercanos..." /> : error ? null : vendors.length
+        ? <>
+          <VendorLocationsMap vendors={vendors} origin={origin} radioKm={radioKm} />
+          <VendorRankingCards vendors={vendors} />
+        </>
+        : <EmptyState icon="bi-shop" title="No encontramos vendedores en este radio" description="Probá ampliar el radio hasta 10 km o elegir otra ubicación." />}
     </div>
   );
 }

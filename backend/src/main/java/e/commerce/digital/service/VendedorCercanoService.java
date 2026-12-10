@@ -4,6 +4,7 @@ import e.commerce.digital.dto.vendedor.VendedorCalificacionResponse;
 import e.commerce.digital.dto.vendedor.VendedorCercanoResponse;
 import e.commerce.digital.exception.OperacionInvalidaException;
 import e.commerce.digital.models.Usuario;
+import e.commerce.digital.repository.ProductoRepository;
 import e.commerce.digital.repository.ResenaRepository;
 import e.commerce.digital.repository.UsuarioRepository;
 import e.commerce.digital.util.enumerated.Rol;
@@ -28,6 +29,7 @@ public class VendedorCercanoService {
 
     private final UsuarioRepository usuarioRepository;
     private final ResenaRepository resenaRepository;
+    private final ProductoRepository productoRepository;
 
     public List<VendedorCercanoResponse> buscar(
             double latitud, double longitud, double radioKm, String orden) {
@@ -52,16 +54,32 @@ public class VendedorCercanoService {
             return List.of();
         }
 
-        List<Long> idsVendedores = candidatos.stream().map(Usuario::getIdUsuario).toList();
+        List<Usuario> cercanos = candidatos.stream()
+                .filter(vendedor -> distanciaKm(
+                        latitud, longitud, vendedor.getLatitud(), vendedor.getLongitud()) <= radioKm)
+                .toList();
+        if (cercanos.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> idsVendedores = cercanos.stream().map(Usuario::getIdUsuario).toList();
         Map<Long, VendedorCalificacionResponse> calificaciones =
                 resenaRepository.calificacionesPublicasPorVendedores(idsVendedores).stream()
                         .collect(Collectors.toMap(
                                 VendedorCalificacionResponse::idUsuario, Function.identity()));
+        Map<Long, List<String>> productos = productoRepository.nombresPublicosDeVendedores(idsVendedores).stream()
+                .collect(Collectors.groupingBy(
+                        ProductoRepository.NombreProductoVendedor::getIdVendedor,
+                        Collectors.mapping(ProductoRepository.NombreProductoVendedor::getNombreProducto, Collectors.toList())));
 
         Comparator<VendedorCercanoResponse> comparator = comparator(orden);
-        return candidatos.stream()
-                .map(vendedor -> crearRespuesta(vendedor, calificaciones.get(vendedor.getIdUsuario()), latitud, longitud))
-                .filter(vendedor -> vendedor.distanciaKm() <= radioKm)
+        return cercanos.stream()
+                .map(vendedor -> crearRespuesta(
+                        vendedor,
+                        calificaciones.get(vendedor.getIdUsuario()),
+                        productos.getOrDefault(vendedor.getIdUsuario(), List.of()),
+                        latitud,
+                        longitud))
                 .sorted(comparator)
                 .toList();
     }
@@ -80,7 +98,11 @@ public class VendedorCercanoService {
     }
 
     private VendedorCercanoResponse crearRespuesta(
-            Usuario vendedor, VendedorCalificacionResponse calificacion, double latitud, double longitud) {
+            Usuario vendedor,
+            VendedorCalificacionResponse calificacion,
+            List<String> productos,
+            double latitud,
+            double longitud) {
         double distancia = distanciaKm(latitud, longitud, vendedor.getLatitud(), vendedor.getLongitud());
         return new VendedorCercanoResponse(
                 vendedor.getIdUsuario(),
@@ -89,8 +111,11 @@ public class VendedorCercanoService {
                 vendedor.getFotoUrl(),
                 calificacion == null ? 0.0 : calificacion.reputacionPromedio(),
                 calificacion == null ? 0L : calificacion.totalCalificaciones(),
-                calificacion == null ? 0L : calificacion.totalProductos(),
-                distancia);
+                (long) productos.size(),
+                distancia,
+                vendedor.getLatitud(),
+                vendedor.getLongitud(),
+                productos);
     }
 
     private Comparator<VendedorCercanoResponse> comparator(String orden) {
