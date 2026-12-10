@@ -419,11 +419,15 @@ function Pagination({ page, totalPages, onChange }) {
   );
 }
 
-function VendorRankingCards({ vendors }) {
+function VendorRankingCards({ vendors, activeVendorId }) {
   return (
     <div className="vendor-ranking-grid">
       {vendors.map((vendor, index) => (
-        <Link className="vendor-ranking-card" to={`/vendedores/${vendor.idUsuario}`} key={vendor.idUsuario}>
+        <Link
+          className={`vendor-ranking-card${activeVendorId === vendor.idUsuario ? ' vendor-ranking-card-highlighted' : ''}`}
+          to={`/vendedores/${vendor.idUsuario}`}
+          key={vendor.idUsuario}
+        >
           <span className="vendor-ranking-position">#{index + 1}</span>
           <img src={vendor.fotoUrl || 'https://placehold.co/120x120/f7eee8/bb6338?text=Perfil'} alt="" />
           <strong>{vendor.nombre} {vendor.apellido}</strong>
@@ -461,6 +465,7 @@ function RecommendedVendorsSection() {
 function RecommendedVendorsPage() {
   const { user } = useAuth();
   const [vendors, setVendors] = useState([]);
+  const [activeVendorId, setActiveVendorId] = useState(null);
   const [origin, setOrigin] = useState(null);
   const [radioKm, setRadioKm] = useState('10');
   const [order, setOrder] = useState('distancia');
@@ -552,8 +557,13 @@ function RecommendedVendorsPage() {
       {!origin ? <EmptyState icon="bi-geo-alt" title="Elegí tu ubicación" description="Usá tu ubicación actual o marcá un punto en el mapa para encontrar vendedores cerca." />
         : loading ? <Loading label="Buscando vendedores cercanos..." /> : error ? null : vendors.length
         ? <>
-          <VendorLocationsMap vendors={vendors} origin={origin} radioKm={radioKm} />
-          <VendorRankingCards vendors={vendors} />
+          <VendorLocationsMap
+            vendors={vendors}
+            origin={origin}
+            radioKm={radioKm}
+            onVendorHover={setActiveVendorId}
+          />
+          <VendorRankingCards vendors={vendors} activeVendorId={activeVendorId} />
         </>
         : <EmptyState icon="bi-shop" title="No encontramos vendedores en este radio" description="Probá ampliar el radio hasta 10 km o elegir otra ubicación." />}
     </div>

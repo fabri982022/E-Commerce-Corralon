@@ -18,6 +18,7 @@ vi.mock('leaflet', () => {
   layer.addTo.mockReturnValue(layer);
 
   const marker = {
+    on: vi.fn(),
     bindTooltip: vi.fn(),
     addTo: vi.fn(),
   };
@@ -44,7 +45,8 @@ describe('VendorLocationsMap', () => {
 
   afterEach(cleanup);
 
-  it('muestra la ubicación y el tooltip de cada vendedor recibido', () => {
+  it('muestra nombre y productos en el tooltip y vincula hover con el perfil correspondiente', () => {
+    const onVendorHover = vi.fn();
     const vendors = [
       {
         idUsuario: 1,
@@ -54,7 +56,7 @@ describe('VendorLocationsMap', () => {
         longitud: -58.38,
         distanciaKm: 0.8,
         reputacionPromedio: 4.5,
-        productos: ['Cemento', 'Arena'],
+        productos: ['Cemento', 'Arena', 'Piedra', 'Ladrillos'],
       },
       {
         idUsuario: 2,
@@ -73,6 +75,7 @@ describe('VendorLocationsMap', () => {
         vendors={vendors}
         origin={{ latitud: -34.6037, longitud: -58.3816 }}
         radioKm="5"
+        onVendorHover={onVendorHover}
       />,
     );
 
@@ -84,7 +87,10 @@ describe('VendorLocationsMap', () => {
 
     const firstTooltip = L.marker.mock.results[0].value.bindTooltip.mock.calls[0][0];
     expect(firstTooltip.textContent).toContain('Ana Pérez');
-    expect(firstTooltip.textContent).toContain('Cemento, Arena');
+    expect(firstTooltip.textContent).toContain('Ofrece Cemento, Arena, Piedra y otros productos.');
+    expect(firstTooltip.children).toHaveLength(2);
+    expect(firstTooltip.textContent).not.toContain('km');
+    expect(firstTooltip.textContent).not.toContain('★');
     expect(firstTooltip.textContent).not.toContain('<');
     expect(L.latLngBounds).toHaveBeenCalledWith([
       [-34.6037, -58.3816],
@@ -92,11 +98,21 @@ describe('VendorLocationsMap', () => {
       [-34.62, -58.39],
     ]);
 
+    const mouseOverHandler = L.marker.mock.results[0].value.on.mock.calls
+      .find(([eventName]) => eventName === 'mouseover')[1];
+    const mouseOutHandler = L.marker.mock.results[0].value.on.mock.calls
+      .find(([eventName]) => eventName === 'mouseout')[1];
+    mouseOverHandler();
+    expect(onVendorHover).toHaveBeenLastCalledWith(1);
+    mouseOutHandler();
+    expect(onVendorHover).toHaveBeenLastCalledWith(null);
+
     rerender(
       <VendorLocationsMap
         vendors={[vendors[0]]}
         origin={{ latitud: -34.6037, longitud: -58.3816 }}
         radioKm="1"
+        onVendorHover={onVendorHover}
       />,
     );
 

@@ -11,21 +11,17 @@ function createVendorTooltip(vendor) {
   name.textContent = `${vendor.nombre} ${vendor.apellido}`;
   content.append(name);
 
-  const distance = document.createElement('span');
-  distance.textContent = `${Number(vendor.distanciaKm).toFixed(1)} km · ${Number(vendor.reputacionPromedio || 0).toFixed(1)} ★`;
-  content.append(distance);
-
-  const products = document.createElement('span');
+  const products = document.createElement('p');
   const productNames = vendor.productos || [];
   products.textContent = productNames.length
-    ? `Vende: ${productNames.slice(0, 4).join(', ')}${productNames.length > 4 ? ` y ${productNames.length - 4} más` : ''}`
-    : 'Todavía no tiene productos publicados';
+    ? `Ofrece ${productNames.slice(0, 3).join(', ')}${productNames.length > 3 ? ' y otros productos.' : '.'}`
+    : 'No tiene productos publicados por el momento.';
   content.append(products);
 
   return content;
 }
 
-export default function VendorLocationsMap({ vendors, origin, radioKm }) {
+export default function VendorLocationsMap({ vendors, origin, radioKm, onVendorHover }) {
   const mapElement = useRef(null);
   const mapRef = useRef(null);
   const markersLayerRef = useRef(null);
@@ -71,7 +67,7 @@ export default function VendorLocationsMap({ vendors, origin, radioKm }) {
       const point = [vendor.latitud, vendor.longitud];
       points.push(point);
 
-      L.marker(point, {
+      const marker = L.marker(point, {
         icon: L.divIcon({
           className: 'nearby-vendor-marker',
           html: '<span></span>',
@@ -79,7 +75,10 @@ export default function VendorLocationsMap({ vendors, origin, radioKm }) {
           iconAnchor: [14, 34],
         }),
         title: `${vendor.nombre} ${vendor.apellido}`,
-      })
+      });
+      marker.on('mouseover', () => onVendorHover(vendor.idUsuario));
+      marker.on('mouseout', () => onVendorHover(null));
+      marker
         .bindTooltip(createVendorTooltip(vendor), {
           direction: 'top',
           offset: [0, -30],
@@ -90,7 +89,7 @@ export default function VendorLocationsMap({ vendors, origin, radioKm }) {
     });
 
     map.fitBounds(L.latLngBounds(points), { padding: [24, 24], maxZoom: 14 });
-  }, [vendors, origin, radioKm]);
+  }, [vendors, origin, radioKm, onVendorHover]);
 
   return (
     <section className="vendor-locations-section" aria-label="Ubicación de vendedores cercanos">
