@@ -42,6 +42,7 @@ public class UsuarioService {
     /** Registro público: siempre crea un cliente con su carrito vacío. */
     @Transactional
     public UsuarioResponse registrar(RegistroRequest req) {
+        validarCoordenadas(req.latitud(), req.longitud());
         String email = normalizar(req.email());
         validarEmailLibre(email);
 
@@ -55,6 +56,7 @@ public class UsuarioService {
     /** Solicitud pública de cuenta vendedora: requiere aprobación administrativa antes de iniciar sesión. */
     @Transactional
     public UsuarioResponse solicitarAltaVendedor(RegistroVendedorRequest req) {
+        validarCoordenadas(req.latitud(), req.longitud());
         validarTelefonoVendedor(req.telefono());
         String email = normalizar(req.email());
         validarEmailLibre(email);
@@ -68,10 +70,19 @@ public class UsuarioService {
     public UsuarioResponse solicitarAltaVendedorGoogle(
             String googleSub, String email, String nombre, String apellido,
             String telefono, String direccion) {
+        return solicitarAltaVendedorGoogle(
+                googleSub, email, nombre, apellido, telefono, direccion, null, null);
+    }
+
+    @Transactional
+    public UsuarioResponse solicitarAltaVendedorGoogle(
+            String googleSub, String email, String nombre, String apellido,
+            String telefono, String direccion, Double latitud, Double longitud) {
         validarTelefonoVendedor(telefono);
         if (direccion == null || direccion.isBlank() || direccion.length() > 255) {
             throw new OperacionInvalidaException("La dirección del vendedor es obligatoria");
         }
+        validarCoordenadas(latitud, longitud);
 
         String emailNormalizado = normalizar(email);
         if (usuarioRepository.findByGoogleSub(googleSub).isPresent()
@@ -88,6 +99,8 @@ public class UsuarioService {
         vendedor.setPasswordHash(passwordEncoder.encode(generarPasswordAleatoria()));
         vendedor.setTelefono(telefono);
         vendedor.setDireccion(direccion.trim());
+        vendedor.setLatitud(latitud);
+        vendedor.setLongitud(longitud);
         vendedor.setActivo(false);
         return usuarioMapper.toResponse(usuarioRepository.save(vendedor));
     }
@@ -117,10 +130,22 @@ public class UsuarioService {
     @Transactional
     public UsuarioResponse autenticarGoogle(
             String googleSub, String email, String nombre, String apellido) {
+        return autenticarGoogle(googleSub, email, nombre, apellido, null, null);
+    }
+
+    @Transactional
+    public UsuarioResponse autenticarGoogle(
+            String googleSub, String email, String nombre, String apellido,
+            Double latitud, Double longitud) {
+        validarCoordenadas(latitud, longitud);
         Usuario usuario = usuarioRepository.findByGoogleSub(googleSub).orElse(null);
         if (usuario != null) {
             if (!Boolean.TRUE.equals(usuario.getActivo())) {
                 throw new DisabledException("La cuenta está desactivada");
+            }
+            if (latitud != null) {
+                usuario.setLatitud(latitud);
+                usuario.setLongitud(longitud);
             }
             return usuarioMapper.toResponse(usuario);
         }
@@ -138,6 +163,8 @@ public class UsuarioService {
         cliente.setEmail(emailNormalizado);
         cliente.setPasswordHash(passwordEncoder.encode(generarPasswordAleatoria()));
         cliente.setActivo(true);
+        cliente.setLatitud(latitud);
+        cliente.setLongitud(longitud);
         asignarCarrito(cliente);
 
         return usuarioMapper.toResponse(usuarioRepository.save(cliente));
@@ -146,6 +173,7 @@ public class UsuarioService {
     @Transactional
     public UsuarioResponse actualizarPerfil(String email, UsuarioUpdateRequest req) {
         Usuario usuario = buscarPorEmail(email);
+        validarCoordenadas(req.latitud(), req.longitud());
         if (usuario instanceof UsuarioVendedor) {
             validarTelefonoVendedor(req.telefono());
         }
@@ -204,6 +232,14 @@ public class UsuarioService {
                 || !telefono.matches("^\\+?[0-9 ()-]+$")) {
             throw new OperacionInvalidaException(
                     "El teléfono del vendedor es obligatorio y debe contener entre 8 y 15 dígitos");
+        }
+    }
+
+    private void validarCoordenadas(Double latitud, Double longitud) {
+        if ((latitud == null) != (longitud == null)
+                || (latitud != null && (!Double.isFinite(latitud) || latitud < -90 || latitud > 90))
+                || (longitud != null && (!Double.isFinite(longitud) || longitud < -180 || longitud > 180))) {
+            throw new OperacionInvalidaException("La ubicación debe incluir coordenadas válidas");
         }
     }
 

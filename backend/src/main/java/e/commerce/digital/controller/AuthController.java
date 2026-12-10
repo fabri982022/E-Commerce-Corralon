@@ -57,7 +57,7 @@ public class AuthController {
         GoogleIdentityService.GoogleIdentity identity = googleIdentityService.verify(req.credential());
         UsuarioResponse profile = usuarioService.solicitarAltaVendedorGoogle(
                 identity.subject(), identity.email(), identity.givenName(), identity.familyName(),
-                req.telefono(), req.direccion());
+                req.telefono(), req.direccion(), req.latitud(), req.longitud());
         return ResponseEntity.status(HttpStatus.CREATED).body(profile);
     }
 
@@ -80,7 +80,8 @@ public class AuthController {
             HttpServletResponse response) {
         GoogleIdentityService.GoogleIdentity identity = googleIdentityService.verify(req.credential());
         UsuarioResponse profile = usuarioService.autenticarGoogle(
-                identity.subject(), identity.email(), identity.givenName(), identity.familyName());
+                identity.subject(), identity.email(), identity.givenName(), identity.familyName(),
+                req.latitud(), req.longitud());
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
                 profile.email(),
                 null,

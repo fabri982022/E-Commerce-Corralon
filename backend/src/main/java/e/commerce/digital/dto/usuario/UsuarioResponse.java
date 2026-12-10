@@ -11,6 +11,8 @@ public record UsuarioResponse(
         String email,
         String telefono,
         String direccion,
+        Double latitud,
+        Double longitud,
         String fotoUrl,
         Rol rol,
         Boolean activo
@@ -23,6 +25,8 @@ public record UsuarioResponse(
                 u.getEmail(),
                 u.getTelefono(),
                 u.getDireccion(),
+                u.getLatitud(),
+                u.getLongitud(),
                 u.getFotoUrl(),
                 u.getRol(),
                 u.getActivo());

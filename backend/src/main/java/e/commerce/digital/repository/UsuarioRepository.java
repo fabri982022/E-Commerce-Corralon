@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
+import java.util.List;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
@@ -18,6 +19,9 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     boolean existsByEmail(String email);
 
     boolean existsByEmailIgnoreCase(String email);
+
+    List<Usuario> findByRolAndActivoTrueAndLatitudBetweenAndLongitudBetween(
+            Rol rol, Double minLatitud, Double maxLatitud, Double minLongitud, Double maxLongitud);
 
     // Listado de usuarios para el panel administrativo
     Page<Usuario> findByRol(Rol rol, Pageable pageable);

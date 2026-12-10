@@ -69,7 +69,8 @@ class UsuarioServiceTest {
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UsuarioResponse r = service.registrar(new RegistroRequest(
-                "Ana", "Pérez", "  ANA@Mail.com ", "Secreta123", "3884000000", "Calle 1"));
+                "Ana", "Pérez", "  ANA@Mail.com ", "Secreta123", "3884000000", "Calle 1",
+                -24.1858, -65.2995));
 
         ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
         verify(usuarioRepository).save(captor.capture());
@@ -78,6 +79,8 @@ class UsuarioServiceTest {
         assertThat(guardado).isInstanceOf(UsuarioCliente.class);
         assertThat(guardado.getPasswordHash()).isEqualTo("hash-bcrypt").isNotEqualTo("Secreta123");
         assertThat(guardado.getEmail()).isEqualTo("ana@mail.com");
+        assertThat(guardado.getLatitud()).isEqualTo(-24.1858);
+        assertThat(guardado.getLongitud()).isEqualTo(-65.2995);
         UsuarioCliente cliente = (UsuarioCliente) guardado;
         assertThat(cliente.getCarrito()).isNotNull();
         assertThat(cliente.getCarrito().getUsuario()).isSameAs(cliente);
@@ -315,14 +318,28 @@ class UsuarioServiceTest {
         when(usuarioRepository.findByEmail("ana@mail.com")).thenReturn(Optional.of(ana));
 
         UsuarioResponse r = service.actualizarPerfil("ana@mail.com",
-                new UsuarioUpdateRequest("Anita", "López", "3884111111", "Calle 2"));
+                new UsuarioUpdateRequest("Anita", "López", "3884111111", "Calle 2", -24.2, -65.3));
 
         assertThat(r.nombre()).isEqualTo("Anita");
         assertThat(r.apellido()).isEqualTo("López");
         assertThat(r.telefono()).isEqualTo("3884111111");
         assertThat(r.direccion()).isEqualTo("Calle 2");
+        assertThat(r.latitud()).isEqualTo(-24.2);
+        assertThat(r.longitud()).isEqualTo(-65.3);
         assertThat(r.email()).isEqualTo("ana@mail.com");
         assertThat(r.rol()).isEqualTo(Rol.CLIENTE);
+    }
+
+    @Test
+    @DisplayName("actualizarPerfil: rechaza coordenadas incompletas")
+    void actualizarPerfil_coordenadasIncompletas() {
+        UsuarioCliente ana = DatosDePrueba.cliente(1L, "ana@mail.com");
+        when(usuarioRepository.findByEmail("ana@mail.com")).thenReturn(Optional.of(ana));
+
+        assertThatThrownBy(() -> service.actualizarPerfil("ana@mail.com",
+                new UsuarioUpdateRequest("Ana", "Pérez", null, null, -24.2, null)))
+                .isInstanceOf(OperacionInvalidaException.class)
+                .hasMessageContaining("coordenadas válidas");
     }
 
     // ----- Administración -----
