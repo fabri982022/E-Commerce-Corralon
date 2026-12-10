@@ -1,6 +1,7 @@
 package e.commerce.digital.repository;
 
 import e.commerce.digital.dto.vendedor.VendedorCalificadoResponse;
+import e.commerce.digital.dto.vendedor.VendedorCalificacionResponse;
 import e.commerce.digital.models.Resena;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -37,6 +38,28 @@ public interface ResenaRepository extends JpaRepository<Resena, Long> {
               AND c.activo = true
             """)
     Long contarResenasPublicasPorVendedor(@Param("idVendedor") Long idVendedor);
+
+    @Query("""
+            SELECT new e.commerce.digital.dto.vendedor.VendedorCalificacionResponse(
+                v.idUsuario,
+                AVG(r.calificacion),
+                COUNT(r.idResena),
+                COUNT(DISTINCT p.idProducto)
+            )
+            FROM Resena r
+            JOIN r.producto p
+            JOIN p.vendedor v
+            JOIN p.subcategoria s
+            JOIN s.categoria c
+            WHERE v.idUsuario IN :idsVendedores
+              AND v.activo = true
+              AND p.activo = true
+              AND s.activo = true
+              AND c.activo = true
+            GROUP BY v.idUsuario
+            """)
+    List<VendedorCalificacionResponse> calificacionesPublicasPorVendedores(
+            @Param("idsVendedores") List<Long> idsVendedores);
 
     @Query("""
             SELECT new e.commerce.digital.dto.vendedor.VendedorCalificadoResponse(

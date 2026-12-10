@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
 import { api, formatPrice } from './api';
+import LocationPicker from './LocationPicker';
 import { useAuth, useCart, useNotify } from './contexts';
 import {
   CartRoute, CartSummary, ConstructionLoader, EmptyState, ErrorBanner, FloatingCart, Loading, ProductCard, ProtectedRoute, SectionTitle,
@@ -427,6 +428,8 @@ function VendorRankingCards({ vendors }) {
           <strong>{vendor.nombre} {vendor.apellido}</strong>
           <span className="vendor-ranking-score"><i className="bi bi-star-fill" /> {Number(vendor.reputacionPromedio || 0).toFixed(1)} <small>({vendor.totalCalificaciones} calificaciones)</small></span>
           <span className="vendor-ranking-products">{vendor.totalProductos} productos publicados</span>
+          {Number.isFinite(Number(vendor.distanciaKm)) && vendor.distanciaKm !== undefined
+            && <span className="vendor-ranking-distance">{Number(vendor.distanciaKm).toFixed(1)} km</span>}
         </Link>
       ))}
     </div>
@@ -455,28 +458,99 @@ function RecommendedVendorsSection() {
 }
 
 function RecommendedVendorsPage() {
+  const { user } = useAuth();
   const [vendors, setVendors] = useState([]);
+  const [origin, setOrigin] = useState(null);
+  const [radioKm, setRadioKm] = useState('10');
+  const [order, setOrder] = useState('distancia');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [locationError, setLocationError] = useState('');
+
+  useEffect(() => {
+    if (Number.isFinite(user?.latitud) && Number.isFinite(user?.longitud)) {
+      setOrigin({ latitud: user.latitud, longitud: user.longitud });
+    }
+  }, [user?.latitud, user?.longitud]);
 
   useEffect(() => {
     let active = true;
-    api('/vendedores/recomendados')
+    if (!origin) {
+      setLoading(false);
+      setVendors([]);
+      return () => { active = false; };
+    }
+
+    setLoading(true);
+    setError('');
+    api('/vendedores/cercanos', {
+      method: 'POST',
+      body: JSON.stringify({
+        latitud: origin.latitud,
+        longitud: origin.longitud,
+        radioKm: Number(radioKm),
+        orden: order,
+      }),
+    })
       .then((result) => { if (active) setVendors(result); })
       .catch((requestError) => { if (active) setError(requestError.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [origin, radioKm, order]);
+
+  const useCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationError('Este navegador no permite obtener la ubicación.');
+      return;
+    }
+    setLocationError('');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => setOrigin({ latitud: coords.latitude, longitud: coords.longitude }),
+      (locationRequestError) => setLocationError(locationRequestError.code === 1
+        ? 'No se concedió permiso para acceder a la ubicación.'
+        : 'No pudimos obtener la ubicación. Elegí un punto en el mapa.'),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
+
+  const updateOrigin = (latitud, longitud) => setOrigin({ latitud, longitud });
 
   return (
     <div className="container page-container">
       <div className="breadcrumbs"><Link to="/">Inicio</Link><i className="bi bi-chevron-right" /><span>Vendedores recomendados</span></div>
-      <SectionTitle eyebrow="REPUTACIÓN Y CALIFICACIONES" title="Vendedores mejor calificados" />
-      <p className="vendor-ranking-description">El ranking se ordena por el promedio de calificaciones y, en caso de empate, por la cantidad de opiniones.</p>
+      <SectionTitle eyebrow="VENDEDORES CERCA TUYO" title="Encontrá vendedores cercanos" />
+      <p className="vendor-ranking-description">Buscamos vendedores en un radio de hasta 10 km. Tu ubicación no se muestra a otros usuarios.</p>
+      <div className="nearby-vendor-tools">
+        <label>Radio
+          <select className="form-select" value={radioKm} onChange={(event) => setRadioKm(event.target.value)}>
+            <option value="1">1 km</option>
+            <option value="3">3 km</option>
+            <option value="5">5 km</option>
+            <option value="10">10 km</option>
+          </select>
+        </label>
+        <label>Ordenar por
+          <select className="form-select" value={order} onChange={(event) => setOrder(event.target.value)}>
+            <option value="distancia">Más cercanos</option>
+            <option value="calificacion">Mejor calificados</option>
+          </select>
+        </label>
+        <button type="button" className="btn btn-outline-primary" onClick={useCurrentLocation}>
+          <i className="bi bi-crosshair me-1" />Usar mi ubicación actual
+        </button>
+      </div>
+      <LocationPicker
+        label="Ubicación para la búsqueda"
+        latitud={origin?.latitud}
+        longitud={origin?.longitud}
+        onChange={updateOrigin}
+      />
+      <ErrorBanner message={locationError} />
       <ErrorBanner message={error} />
-      {loading ? <Loading label="Cargando vendedores..." /> : vendors.length
+      {!origin ? <EmptyState icon="bi-geo-alt" title="Elegí tu ubicación" description="Usá tu ubicación actual o marcá un punto en el mapa para encontrar vendedores cerca." />
+        : loading ? <Loading label="Buscando vendedores cercanos..." /> : vendors.length
         ? <VendorRankingCards vendors={vendors} />
-        : <EmptyState icon="bi-award" title="Todavía no hay vendedores calificados" description="Cuando haya reseñas en sus productos, vas a encontrar acá los perfiles más recomendados." />}
+        : error ? null : <EmptyState icon="bi-shop" title="No encontramos vendedores en este radio" description="Probá ampliar el radio hasta 10 km o elegir otra ubicación." />}
     </div>
   );
 }
@@ -534,7 +608,7 @@ function PublicVendorPage() {
 
 function ProfilePage() {
   const [profile, setProfile] = useState(null);
-  const [form, setForm] = useState({ nombre: '', apellido: '', telefono: '', direccion: '' });
+  const [form, setForm] = useState({ nombre: '', apellido: '', telefono: '', direccion: '', latitud: null, longitud: null });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -553,6 +627,8 @@ function ProfilePage() {
         apellido: result.usuario.apellido || '',
         telefono: result.usuario.telefono || '',
         direccion: result.usuario.direccion || '',
+        latitud: result.usuario.latitud ?? null,
+        longitud: result.usuario.longitud ?? null,
       });
     } catch (requestError) {
       setError(requestError.message);
@@ -651,6 +727,12 @@ function ProfilePage() {
             <label>Correo electrónico<input className="form-control" value={account.email} disabled /></label>
             <label>Teléfono<input className="form-control" maxLength={20} required={isVendor} value={form.telefono} onChange={(event) => setForm({ ...form, telefono: event.target.value })} /></label>
             <label>Dirección<input className="form-control" maxLength={255} value={form.direccion} onChange={(event) => setForm({ ...form, direccion: event.target.value })} /></label>
+            <LocationPicker
+              label={isVendor ? 'Ubicación de tu local' : 'Tu ubicación de entrega'}
+              latitud={form.latitud}
+              longitud={form.longitud}
+              onChange={(latitud, longitud) => setForm((current) => ({ ...current, latitud, longitud }))}
+            />
             <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Guardando...' : 'Guardar cambios'}</button>
           </form>
         </section>
@@ -972,7 +1054,7 @@ function AuthPage() {
 }
 
 function RegisterPage() {
-  const [form, setForm] = useState({ nombre: '', apellido: '', email: '', password: '', telefono: '', direccion: '' });
+  const [form, setForm] = useState({ nombre: '', apellido: '', email: '', password: '', telefono: '', direccion: '', latitud: null, longitud: null });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const { setUser } = useAuth();
@@ -993,7 +1075,11 @@ function RegisterPage() {
     try {
       const profile = await api('/auth/google', {
         method: 'POST',
-        body: JSON.stringify({ credential: credentialResponse.credential }),
+        body: JSON.stringify({
+          credential: credentialResponse.credential,
+          latitud: form.latitud,
+          longitud: form.longitud,
+        }),
       });
       const pending = location.state?.pendingProduct;
       if (pending && profile.rol === 'CLIENTE') {
@@ -1050,6 +1136,12 @@ function RegisterPage() {
           <label htmlFor="password">Contraseña</label><input id="password" type="password" name="password" className="form-control" autoComplete="new-password" minLength={8} maxLength={72} required value={form.password} onChange={onChange} />
           <label htmlFor="telefono">Teléfono <span className="optional">(opcional)</span></label><input id="telefono" name="telefono" className="form-control" maxLength={15} value={form.telefono} onChange={onChange} />
           <label htmlFor="direccion">Dirección de entrega <span className="optional">(opcional)</span></label><input id="direccion" name="direccion" className="form-control" maxLength={255} value={form.direccion} onChange={onChange} />
+          <LocationPicker
+            label="Ubicación de entrega (opcional)"
+            latitud={form.latitud}
+            longitud={form.longitud}
+            onChange={(latitud, longitud) => setForm((current) => ({ ...current, latitud, longitud }))}
+          />
           <button className="btn btn-primary btn-lg w-100 mt-2" disabled={submitting}>{submitting ? 'Creando cuenta...' : 'Crear cuenta'}</button>
         </form>
         {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
@@ -1073,7 +1165,7 @@ function RegisterPage() {
 }
 
 function VendorRegisterPage() {
-  const [form, setForm] = useState({ nombre: '', apellido: '', email: '', password: '', telefono: '', direccion: '' });
+  const [form, setForm] = useState({ nombre: '', apellido: '', email: '', password: '', telefono: '', direccion: '', latitud: null, longitud: null });
   const [googleCredential, setGoogleCredential] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -1091,6 +1183,8 @@ function VendorRegisterPage() {
           credential: googleCredential,
           telefono: form.telefono,
           direccion: form.direccion,
+          latitud: form.latitud,
+          longitud: form.longitud,
         }),
       });
       navigate('/ingresar', {
@@ -1159,6 +1253,12 @@ function VendorRegisterPage() {
           )}
           <label htmlFor="seller-telefono">Celular para WhatsApp</label><input id="seller-telefono" name="telefono" type="tel" className="form-control" autoComplete="tel" placeholder="+54 9 11 1234-5678" pattern="\+?[0-9 ()-]{8,20}" title="Ingresá entre 8 y 15 dígitos; podés incluir el prefijo internacional." maxLength={20} required value={form.telefono} onChange={onChange} /><div className="seller-category-help">Incluí el código de país para que puedan contactarte por WhatsApp.</div>
           <label htmlFor="seller-direccion">Dirección{googleCredential && <span className="text-danger"> *</span>}{!googleCredential && <span className="optional"> (opcional)</span>}</label><input id="seller-direccion" name="direccion" className="form-control" maxLength={255} required={Boolean(googleCredential)} value={form.direccion} onChange={onChange} />
+          <LocationPicker
+            label="Ubicación del local (opcional)"
+            latitud={form.latitud}
+            longitud={form.longitud}
+            onChange={(latitud, longitud) => setForm((current) => ({ ...current, latitud, longitud }))}
+          />
           <button className="btn btn-primary btn-lg w-100 mt-2" disabled={submitting}>{submitting ? 'Enviando solicitud...' : 'Solicitar cuenta vendedora'}</button>
         </form>
         {googleCredential && <button type="button" className="btn btn-link w-100 mt-2" onClick={() => setGoogleCredential('')}>Usar otro método de registro</button>}

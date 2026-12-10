@@ -44,6 +44,12 @@ public abstract class Usuario {
     @Column(length = 255)
     private String direccion;
 
+    @Column(name = "latitud")
+    private Double latitud;
+
+    @Column(name = "longitud")
+    private Double longitud;
+
     // URL pública de la imagen de perfil (Cloudinary); la imagen no se guarda en la BD
     @Column(name = "foto_url", length = 500)
     private String fotoUrl;

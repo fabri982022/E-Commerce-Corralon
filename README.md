@@ -272,6 +272,18 @@ El resumen privado requiere autenticación. Los clientes habituales y vendedores
 
 El `PUT` recibe un formulario `multipart/form-data` con el campo `archivo`.
 
+### Ubicación y vendedores cercanos
+
+El registro de clientes y vendedores, el inicio de sesión Google de clientes y la edición del perfil aceptan `latitud` y `longitud` como campos opcionales, pero deben enviarse juntos. En el perfil se guardan las coordenadas en la cuenta; no se publican en el perfil público del vendedor. El selector usa Leaflet y los mapas de OpenStreetMap; el navegador solo solicita la ubicación actual cuando la persona pulsa el botón correspondiente.
+
+```text
+POST /api/vendedores/cercanos
+```
+
+El body acepta `{"latitud":-34.60,"longitud":-58.38,"radioKm":10,"orden":"distancia"}`. El radio debe ser mayor que cero y no superar 10 km. `orden` admite `distancia` o `calificacion`; para este último, los empates se ordenan por cantidad de calificaciones y luego por distancia. La respuesta incluye la distancia y la reputación, pero no expone las coordenadas del cliente ni del vendedor.
+
+El mapa incluye atribución a OpenStreetMap. El servicio público de tiles de OSM está sujeto a su política de uso y no ofrece garantía de disponibilidad; para un tráfico de producción significativo se debe evaluar un proveedor de tiles o alojamiento propio.
+
 ### Imagen de producto para administrador
 
 ```text

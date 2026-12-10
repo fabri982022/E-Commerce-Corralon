@@ -416,6 +416,20 @@ a { text-decoration: none; }
 .profile-edit-form label { display: grid; gap: 5px; color: #586679; font-size: 10px; font-weight: 650; }
 .profile-edit-form .form-control { min-height: 39px; font-size: 10px; }
 .profile-edit-form .btn { margin-top: 4px; font-size: 10px; }
+.location-picker { display: grid; gap: 7px; margin: 10px 0; }
+.location-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #586679; font-size: 10px; }
+.location-picker-heading .btn { flex: 0 0 auto; font-size: 9px; }
+.location-picker-help, .location-picker-coordinates { margin: 0; color: #8792a0; font-size: 9px; }
+.location-picker-map { width: 100%; height: 245px; overflow: hidden; border: 1px solid #dfe5ec; border-radius: 9px; background: #edf2f6; }
+.location-picker-map .leaflet-container { width: 100%; height: 100%; font: inherit; }
+.location-picker-error { margin: 0; color: #b3413c; font-size: 10px; }
+.location-marker { border: 0; background: transparent; }
+.location-marker span { display: block; width: 22px; height: 22px; border: 3px solid white; border-radius: 50% 50% 50% 0; background: #d95f25; box-shadow: 0 2px 6px rgba(0,0,0,.35); transform: rotate(-45deg); }
+.nearby-vendor-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 18px 0; }
+.nearby-vendor-tools label { display: grid; min-width: 150px; gap: 5px; color: #586679; font-size: 10px; font-weight: 650; }
+.nearby-vendor-tools .form-select { min-height: 39px; font-size: 11px; }
+.nearby-vendor-tools .btn { min-height: 39px; font-size: 10px; }
+.vendor-ranking-distance { margin-top: 5px; color: #47764e; font-size: 10px; font-weight: 700; }
 .profile-details { display: grid; min-width: 0; gap: 14px; }
 .profile-summary-card { display: flex; flex-direction: column; gap: 5px; padding: 16px 19px; color: #8792a0; font-size: 10px; }
 .profile-rating { color: #c56a30; font-size: 22px; }
@@ -549,6 +563,8 @@ a { text-decoration: none; }
   .admin-filters { min-width: 0; flex-direction: column; align-items: stretch; }
   .admin-filters .form-control, .admin-filters .form-select { width: 100%; max-width: none; flex: initial; }
   .profile-layout { grid-template-columns: 1fr; }
+  .nearby-vendor-tools { align-items: stretch; }
+  .nearby-vendor-tools label, .nearby-vendor-tools .btn { width: 100%; }
   .profile-products-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .public-vendor-profile { align-items: flex-start; gap: 14px; padding: 17px; }
   .public-vendor-profile > img { width: 78px; height: 78px; flex-basis: 78px; }

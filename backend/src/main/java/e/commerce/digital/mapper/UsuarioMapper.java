@@ -25,6 +25,8 @@ public class UsuarioMapper {
         u.setPasswordHash(passwordHash);
         u.setTelefono(req.telefono());
         u.setDireccion(req.direccion());
+        u.setLatitud(req.latitud());
+        u.setLongitud(req.longitud());
         u.setActivo(true);
         return u;
     }
@@ -37,6 +39,8 @@ public class UsuarioMapper {
         u.setPasswordHash(passwordHash);
         u.setTelefono(req.telefono());
         u.setDireccion(req.direccion());
+        u.setLatitud(req.latitud());
+        u.setLongitud(req.longitud());
         u.setActivo(false);
         return u;
     }
@@ -64,6 +68,10 @@ public class UsuarioMapper {
         u.setApellido(req.apellido());
         u.setTelefono(req.telefono());
         u.setDireccion(req.direccion());
+        if (req.latitud() != null && req.longitud() != null) {
+            u.setLatitud(req.latitud());
+            u.setLongitud(req.longitud());
+        }
     }
 
     public UsuarioResponse toResponse(Usuario u) {
